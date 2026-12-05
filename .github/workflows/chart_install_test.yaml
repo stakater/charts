@@ -9,10 +9,10 @@ name: Chart install test
 # permissions at the top, read-only per job; no credentials left in the
 # checkout; no ${{ }} expansion inside a script.
 
+# Every pull request, whatever its base, so a pull request stacked on another
+# gets checks too; the charts tested are those changed relative to its base.
 on:
   pull_request:
-    branches:
-    - main
 
 permissions: {}
 
@@ -35,6 +35,10 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
+
+    # Cheap, no cluster: kind.sh only ever deletes the cluster it created.
+    - name: Test the harness
+      run: .github/scripts/chart-test/kind_test.sh
 
     - name: Find the changed charts that have bats tests
       id: charts
