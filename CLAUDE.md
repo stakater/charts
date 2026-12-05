@@ -42,8 +42,32 @@ the cluster Prometheus / `thanos-ruler-user-workload`).
 - Use the `minor` / `major` label deliberately when a change warrants it; an unlabelled PR is a
   patch.
 - Merge PRs with **Rebase and Merge** — *not* Merge. Plain Merge breaks the push pipeline.
-- CI only lints. It does **not** render/deploy — test locally before opening a PR.
+- CI lints every chart. A chart with `tests/bats/*.bats` is also installed and tested on a
+  throwaway kind cluster by every PR that touches it (see "Chart install tests" below);
+  every other chart is not deployed by CI — test it locally before opening a PR.
 - `CODEOWNERS`: everything is owned by `@stakater/stakater-admin`.
+
+## Chart install tests (bats)
+
+`.github/workflows/chart_install_test.yaml` runs `.github/scripts/chart-test/kind.sh <chart>`
+for each changed chart that has `<chart>/tests/bats/*.bats` (a harness change runs them all).
+In order: note every cluster-scoped object; on a non-OpenShift cluster create
+`tests/bats/kind-fixtures/` (stand-in CRDs, `kubectl create` so a real API is never
+overwritten); a fresh namespace enforcing Pod Security `restricted`; `helm install` from the
+checkout with `tests/bats/values.yaml`; the bats files **twice**; uninstall; fail on any
+cluster-scoped leftover. Run it locally the same way (needs kind, kubectl, helm, jq, docker).
+
+Files under `<chart>/tests/bats/`: `*.bats` (start with `load "$CHART_TEST_LIB"`; helpers
+`run_job_from`, `fixture_pod`, `eventually`, `openshift_only`, `kind_only` in
+`.github/scripts/chart-test/lib.bash`), optional `values.yaml`, `harness.env` (`POD_SECURITY`
+below restricted, `NAMESPACE`, `RELEASE`, `ONLY` — each with a comment saying why),
+`kind-fixtures/*.yaml`. Add `tests/` to the chart's `.helmignore`.
+
+Rules: test what the chart does (run its Job with `run_job_from` and check the effect), not
+that it renders; every test has a **control** where the chart must not act; tests are
+re-runnable; a case that needs OpenShift calls `openshift_only "<why>"` and is reported as a
+skip, never a pass. Images are pinned by digest in `.github/scripts/chart-test/tools.env`.
+Workflows here use only `stakater/actions`, pinned by commit SHA.
 
 ## Local testing
 
