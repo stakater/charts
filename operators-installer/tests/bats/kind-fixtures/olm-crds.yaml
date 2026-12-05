@@ -1,0 +1,49 @@
+# Stand-ins for OLM's Subscription, InstallPlan and ClusterServiceVersion APIs,
+# created on kind only (.github/scripts/chart-test/run.sh never creates
+# kind-fixtures on OpenShift, and never overwrites an existing CRD).
+# Schemaless and without a status subresource, so a test can write the status
+# OLM would. What OLM itself does is OpenShift-only.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: subscriptions.operators.coreos.com
+spec:
+  group: operators.coreos.com
+  scope: Namespaced
+  names: {kind: Subscription, listKind: SubscriptionList, plural: subscriptions, singular: subscription, shortNames: [sub, subs]}
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: installplans.operators.coreos.com
+spec:
+  group: operators.coreos.com
+  scope: Namespaced
+  names: {kind: InstallPlan, listKind: InstallPlanList, plural: installplans, singular: installplan, shortNames: [ip]}
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: clusterserviceversions.operators.coreos.com
+spec:
+  group: operators.coreos.com
+  scope: Namespaced
+  names: {kind: ClusterServiceVersion, listKind: ClusterServiceVersionList, plural: clusterserviceversions, singular: clusterserviceversion, shortNames: [csv, csvs]}
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}

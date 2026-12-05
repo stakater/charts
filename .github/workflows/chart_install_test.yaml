@@ -1,0 +1,94 @@
+name: Chart install test
+
+# For each chart a pull request changes that has tests/bats/, install it on a
+# throwaway kind cluster and run its bats tests (harness:
+# .github/scripts/chart-test/). A change to the harness runs every chart's
+# tests. Kind approximates Kubernetes with Pod Security; it is not OpenShift.
+#
+# Hardened Actions practice: only stakater/actions, pinned by commit; no
+# permissions at the top, read-only per job; no credentials left in the
+# checkout; no ${{ }} expansion inside a script.
+
+# Every pull request, whatever its base, so a pull request stacked on another
+# gets checks too; the charts tested are those changed relative to its base.
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: chart-install-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changed-charts:
+    name: Charts to install-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      charts: ${{ steps.charts.outputs.charts }}
+    steps:
+    - name: Checkout
+      uses: stakater/actions/checkout@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    # Cheap, no cluster: kind.sh only ever deletes the cluster it created.
+    - name: Test the harness
+      run: .github/scripts/chart-test/kind_test.sh
+
+    - name: Find the changed charts that have bats tests
+      id: charts
+      env:
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        base=$(git merge-base "$PR_BASE" "$PR_HEAD")
+        charts=$(.github/scripts/chart-test/changed-charts.sh "$base" "$PR_HEAD")
+        echo "charts=$charts" >> "$GITHUB_OUTPUT"
+        echo "Charts to install-test: $charts"
+
+  install-test:
+    name: Install test (${{ matrix.chart }})
+    needs: changed-charts
+    if: needs.changed-charts.outputs.charts != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      # One chart's failure must not cancel the others: they are independent.
+      fail-fast: false
+      matrix:
+        chart: ${{ fromJson(needs.changed-charts.outputs.charts) }}
+    steps:
+    - name: Checkout
+      uses: stakater/actions/checkout@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+      with:
+        persist-credentials: false
+
+    # kind, kubectl and helm pinned and checksum-verified by stakater/actions;
+    # jq and docker come with the runner; the kind node image is pinned by
+    # digest in .github/scripts/chart-test/tools.env.
+    - name: Set up kind
+      uses: stakater/actions/setup-kind@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+      with:
+        version: v0.33.0
+
+    - name: Set up kubectl
+      uses: stakater/actions/setup-kubectl@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+      with:
+        version: v1.37.3
+
+    - name: Set up Helm
+      uses: stakater/actions/setup-helm@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+      with:
+        version: v3.22.1
+
+    - name: Install test on a throwaway kind cluster
+      env:
+        CHART: ${{ matrix.chart }}
+      run: .github/scripts/chart-test/kind.sh "$CHART"
