@@ -55,7 +55,7 @@ spec:
               verifyCSV=""
               counter=0
               while [ -z "${verifyCSV}" ]; do
-                verifyCSV=$(oc get subscriptions.operators.coreos.com -n ${Namespace} ${SUBSCRIPTION} -o=jsonpath="{.status.currentCSV}")
+                verifyCSV=$(kubectl get subscriptions.operators.coreos.com -n ${Namespace} ${SUBSCRIPTION} -o=jsonpath="{.status.currentCSV}")
                 if [ -n "${verifyCSV}" ]; then break; fi
                 counter=$((counter+1))
                 if [ "${counter}" -ge "${MAX_ATTEMPTS}" ]; then
@@ -72,7 +72,7 @@ spec:
             counter=0
             get_status=""
             until [ "${get_status}" = "Succeeded" ]; do
-              get_status=$(oc get clusterserviceversion -n ${Namespace} ${verifyCSV} -o jsonpath="{.status.phase}" 2>/dev/null)
+              get_status=$(kubectl get clusterserviceversion -n ${Namespace} ${verifyCSV} -o jsonpath="{.status.phase}" 2>/dev/null)
               if [ "${get_status}" = "Succeeded" ]; then break; fi
               counter=$((counter+1))
               if [ "${counter}" -ge "${MAX_ATTEMPTS}" ]; then
@@ -84,7 +84,7 @@ spec:
             done
 
             echo "CSV ${verifyCSV} reached Succeeded."
-            oc get clusterserviceversion -n ${Namespace} ${verifyCSV}
+            kubectl get clusterserviceversion -n ${Namespace} ${verifyCSV}
         imagePullPolicy: Always
         env:
         - name: SUBSCRIPTION_CSV
