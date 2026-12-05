@@ -21,3 +21,6 @@
 .idea/
 *.tmproj
 .vscode/
+
+# Install tests, run by .github/scripts/chart-test/: not part of the chart
+tests/

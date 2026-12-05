@@ -1,0 +1,17 @@
+# One Manual, strict operator. On kind no OLM acts on it: the tests write its
+# Subscription status and InstallPlans by hand, then run the chart's Jobs.
+operators:
+- name: demo-operator
+  channel: stable
+  installPlanApproval: Manual
+  source: chart-test-none
+  sourceNamespace: chart-test-none
+  csv: demo-operator.v1.0.0
+  # Short loops, so a Job that must fail fails in seconds. The deadline also
+  # ends the Jobs the install starts (no OLM fills their Subscription), before
+  # the tests run copies of them.
+  installPlanApproverLookupAttempts: 2
+  installPlanVerifierAttempts: 2
+  installPlanVerifierSleepSeconds: 1
+  installPlanApproverActiveDeadlineSeconds: 60
+  installPlanVerifierActiveDeadlineSeconds: 60
