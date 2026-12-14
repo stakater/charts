@@ -27,7 +27,7 @@ spec:
           - |
             export HOME=/tmp/approver
             echo
-            sub() { oc get subscriptions.operators.coreos.com -n ${SUBSCRIPTION_NAMESPACE} ${SUBSCRIPTION} -o=jsonpath="$1" 2>/dev/null; }
+            sub() { kubectl get subscriptions.operators.coreos.com -n ${SUBSCRIPTION_NAMESPACE} ${SUBSCRIPTION} -o=jsonpath="$1" 2>/dev/null; }
 
             echo "Waiting for the InstallPlan of Subscription ${SUBSCRIPTION} to reach Complete (pinned csv=${SUBSCRIPTION_CSV}, pinPolicy=${PIN_POLICY})"
             attempt=0
@@ -43,7 +43,7 @@ spec:
               # Otherwise track the InstallPlan OLM designated for this Subscription.
               ipName=$(sub '{.status.installPlanRef.name}')
               if [ -n "${ipName}" ]; then
-                phase=$(oc get installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} -o=jsonpath="{.status.phase}" 2>/dev/null)
+                phase=$(kubectl get installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} -o=jsonpath="{.status.phase}" 2>/dev/null)
                 if [ "${phase}" = "Complete" ]; then
                   echo "InstallPlan ${ipName} (currentCSV $(sub '{.status.currentCSV}')) is Complete."
                   exit 0

@@ -36,7 +36,7 @@ spec:
             # clusterServiceVersionNames, which for a bundled upgrade lists the
             # operator's dependencies too (the operator's own CSV may not even be
             # first in the list).
-            sub() { oc get subscriptions.operators.coreos.com -n ${SUBSCRIPTION_NAMESPACE} ${SUBSCRIPTION} -o=jsonpath="$1" 2>/dev/null; }
+            sub() { kubectl get subscriptions.operators.coreos.com -n ${SUBSCRIPTION_NAMESPACE} ${SUBSCRIPTION} -o=jsonpath="$1" 2>/dev/null; }
 
             echo "Reconciling Subscription ${SUBSCRIPTION} (pinned csv=${SUBSCRIPTION_CSV}, pinPolicy=${PIN_POLICY})"
             attempt=0
@@ -82,7 +82,7 @@ spec:
                 continue
               fi
 
-              ipApproved=$(oc get installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} -o=jsonpath="{.spec.approved}" 2>/dev/null)
+              ipApproved=$(kubectl get installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} -o=jsonpath="{.spec.approved}" 2>/dev/null)
               echo "Subscription ${SUBSCRIPTION}: installedCSV='${installedCSV}' currentCSV='${currentCSV}' installPlanRef='${ipName}' (approved='${ipApproved}')"
 
               # 3. OLM resolved the PINNED csv -> approve its InstallPlan.
@@ -92,7 +92,7 @@ spec:
                   exit 0
                 fi
                 echo "Approving InstallPlan ${ipName} for pinned csv ${SUBSCRIPTION_CSV}"
-                oc patch installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} --type=json -p='[{"op":"replace","path":"/spec/approved","value":true}]'
+                kubectl patch installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} --type=json -p='[{"op":"replace","path":"/spec/approved","value":true}]'
                 exit 0
               fi
 
@@ -104,7 +104,7 @@ spec:
                   exit 0
                 fi
                 echo "pinPolicy=track: approving InstallPlan ${ipName} for catalog-resolved csv ${currentCSV} (pinned ${SUBSCRIPTION_CSV})"
-                oc patch installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} --type=json -p='[{"op":"replace","path":"/spec/approved","value":true}]'
+                kubectl patch installplan -n ${SUBSCRIPTION_NAMESPACE} ${ipName} --type=json -p='[{"op":"replace","path":"/spec/approved","value":true}]'
                 exit 0
               fi
 
