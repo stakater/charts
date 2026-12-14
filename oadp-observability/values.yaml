@@ -46,7 +46,7 @@ stateExporter:
   enabled: false
   image:
     repository: registry.k8s.io/kube-state-metrics/kube-state-metrics
-    tag: v2.20.0
+    tag: v2.21.0
     pullPolicy: IfNotPresent
   interval: 30s
   # Leave unset on OpenShift: restricted-v2 assigns a UID from the namespace range (a fixed
