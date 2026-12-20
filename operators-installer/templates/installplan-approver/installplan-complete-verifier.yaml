@@ -21,6 +21,16 @@ spec:
       containers:
       - name: installplan-complete-verifier
         image: {{ $.Values.installPlanApproverAndVerifyJobsImage }}
+        # Pod Security "restricted", without a fixed UID (OpenShift's SCC
+        # assigns one); the kubectl image runs as non-root.
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
         command:
           - /bin/bash
           - -c
