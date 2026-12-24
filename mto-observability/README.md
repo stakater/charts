@@ -50,8 +50,9 @@ CostJob (`costjob`, `costjob_namespace`, `type`) and bridge a gap of up to 10m a
 operator restart, so a restart neither resolves nor restarts them. Monitors default **off**;
 enabling them creates one headless Service per controller deployment, one
 ServiceMonitor per operator, and the scraper ServiceAccount/token bound to a
-`GET /metrics` ClusterRole (the upstream pods declare no container ports and share
-no common label, so chart-shipped Services are the only deterministic scrape).
+`GET /metrics` ClusterRole (the pods share no common label, and released operator
+images do not declare the metrics port, so chart-shipped Services are the only
+deterministic scrape).
 
 ## Live on the kind lab
 

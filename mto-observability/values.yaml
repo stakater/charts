@@ -82,9 +82,11 @@ mto:
       excludePods:
         app.kubernetes.io/name: finops-operator|template-operator-v2|mto-dependencies-operator|dex-config-operator
       # One headless scrape Service per controller deployment: the pods share
-      # no common label (Service selectors are equality-only) and declare no
-      # container ports, which also rules PodMonitors out — targetPort-by-number
-      # silently drops undeclared ports [verified live on the kind lab].
+      # no common label (Service selectors are equality-only), and released
+      # operator images do not declare the metrics port, which also rules
+      # PodMonitors out — targetPort-by-number silently drops undeclared ports
+      # [verified live on the kind lab]. A Service targets the port by number,
+      # so it scrapes images with and without the declared port.
       # All seven deployments of tenant-operator v1.10.x+ [bundle].
       components:
         - name: tenant
@@ -174,11 +176,12 @@ mto:
 prometheus:
   monitors:
     # Chart-shipped scrape surface, one headless Service per operator component
-    # plus one ServiceMonitor per operator (the upstream pods declare no
-    # container ports and share no common label, so Services are the only
-    # deterministic way to scrape them). Off by default: installing the chart
-    # must not start scraping until the cluster operator opts in (repo
-    # convention), and the scrape needs the metricsReader RBAC below in place.
+    # plus one ServiceMonitor per operator (the pods share no common label, and
+    # released operator images do not declare the metrics port, so Services
+    # are the only deterministic way to scrape them). Off by default:
+    # installing the chart must not start scraping until the cluster operator
+    # opts in (repo convention), and the scrape needs the metricsReader RBAC
+    # below in place.
     serviceMonitors:
       enabled: false
       interval: 30s
