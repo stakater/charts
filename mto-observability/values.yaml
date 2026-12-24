@@ -69,11 +69,14 @@ mto:
       downSeverity: critical
       # Pods the monitor must not scrape although a component selector matches
       # them: pod label -> regex of its values. The namespace controller's only
-      # label, control-plane: controller-manager, is also on the finops-operator
-      # and template-operator-v2 managers, which MTO deploys into its own
-      # namespace. Scraped on this port they would read as tenant-operator down.
+      # label, control-plane: controller-manager, is also on four other
+      # operators in MTO's namespace: mto-dependencies-operator (an OLM
+      # dependency of MTO), and the finops-operator, template-operator-v2 and
+      # dex-config-operator that MTO deploys. Scraped on this port they would
+      # read as tenant-operator down. The namespace controller has no
+      # app.kubernetes.io/name label, so this cannot drop it.
       excludePods:
-        app.kubernetes.io/name: finops-operator|template-operator-v2
+        app.kubernetes.io/name: finops-operator|template-operator-v2|mto-dependencies-operator|dex-config-operator
       # One headless scrape Service per controller deployment: the pods share
       # no common label (Service selectors are equality-only) and declare no
       # container ports, which also rules PodMonitors out — targetPort-by-number

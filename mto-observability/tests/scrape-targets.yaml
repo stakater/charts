@@ -1,0 +1,53 @@
+# The pods in MTO's namespace that a ServiceMonitor of this chart could select,
+# with their pod template labels, and the job each must be scraped as (null:
+# not scraped). tests/check_scrape_targets.py applies the rendered Services and
+# ServiceMonitors to these labels. Labels come from each operator's OperatorHub
+# bundle (CSV), or from the Helm chart MTO deploys the operator with.
+pods:
+  # tenant-operator: seven deployments.
+  - name: tenant-operator-namespace-controller
+    labels: {control-plane: controller-manager}
+    job: mto-tenant-operator
+  - name: tenant-operator-tenant-controller
+    labels: {control-plane: controller-manager-tenant}
+    job: mto-tenant-operator
+  - name: tenant-operator-quota-intconfig-controller
+    labels: {control-plane: controller-manager-quota-intconfig}
+    job: mto-tenant-operator
+  - name: tenant-operator-pilot-controller
+    labels: {control-plane: controller-manager-pilot}
+    job: mto-tenant-operator
+  - name: tenant-operator-webhook
+    labels: {control-plane: controller-manager-webhook}
+    job: mto-tenant-operator
+  - name: tenant-operator-db-controller
+    labels: {control-plane: controller-manager-db-controller}
+    job: mto-tenant-operator
+  - name: tenant-operator-extensions-argocd-controller
+    labels: {control-plane: controller-manager-extensions-argocd}
+    job: mto-tenant-operator
+  # hibernation-operator: an OLM dependency of tenant-operator.
+  - name: hibernation-operator-controller-manager
+    labels: {app.kubernetes.io/name: hibernation-operator, control-plane: hibernation-controller-manager}
+    job: mto-hibernation-operator
+  - name: hibernation-operator-webhook
+    labels: {control-plane: hibernation-controller-manager-webhook}
+    job: mto-hibernation-operator
+  # Deployed by MTO when the IntegrationConfig turns them on.
+  - name: finops-operator-controller-manager
+    labels: {app.kubernetes.io/name: finops-operator, control-plane: controller-manager}
+    job: mto-finops-operator
+  - name: template-operator-v2-controller-manager
+    labels: {app.kubernetes.io/name: template-operator-v2, control-plane: controller-manager}
+    job: mto-template-operator
+  # Carry the namespace controller's only label, and serve no metrics on its port.
+  - name: mto-dependencies-operator-controller-manager
+    labels: {app.kubernetes.io/name: mto-dependencies-operator, control-plane: controller-manager}
+    job: null
+  - name: dex-config-operator-controller-manager
+    labels: {app.kubernetes.io/name: dex-config-operator, control-plane: controller-manager}
+    job: null
+  # template-operator (v1): an OLM dependency of tenant-operator, not covered.
+  - name: template-operator-manager
+    labels: {control-plane: controller-manager-template}
+    job: null
