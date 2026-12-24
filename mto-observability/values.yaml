@@ -104,8 +104,12 @@ mto:
         - name: extensions-argocd
           selector:
             control-plane: controller-manager-extensions-argocd
+    # Off by default, like template-operator below: a default MTO install
+    # does not run it, and the Down alert would page for an operator that is
+    # not there. MTO deploys it when the IntegrationConfig sets
+    # spec.components.showback: true; enable it then.
     finops-operator:
-      enabled: true
+      enabled: false
       namespace: ""
       job: mto-finops-operator
       alertName: FinopsOperator
@@ -142,8 +146,10 @@ mto:
         - name: webhook
           selector:
             control-plane: hibernation-controller-manager-webhook
+    # Off by default: MTO deploys template-operator-v2 only when the
+    # IntegrationConfig sets spec.components.templateOperatorV2.mode: Managed.
     template-operator:
-      enabled: true
+      enabled: false
       namespace: ""
       job: mto-template-operator
       alertName: TemplateOperator
@@ -189,6 +195,7 @@ prometheus:
     # finops_costjob_* gauges, [captured] in tests/fixtures/ from the gauge PR
     # branch build. A RELEASED finops-operator must carry them for these alerts
     # to have data — the chart pins that release as its minimum once cut.
+    # They render only with mto.operators.finops-operator.enabled.
     finops:
       costDataStale:
         enabled: true

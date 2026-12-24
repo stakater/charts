@@ -26,6 +26,8 @@ step()  { printf "\n\033[1m== %s ==\033[0m\n" "$*"; }
 
 ALL_FLAGS=(
   --set prometheus.monitors.serviceMonitors.enabled=true
+  --set mto.operators.finops-operator.enabled=true
+  --set mto.operators.template-operator.enabled=true
 )
 DASHBOARD="${CHART}/files/mto_grafana_dashboard.json"
 
@@ -46,6 +48,20 @@ helm lint "$CHART"
 
 step "1. helm template (defaults)"
 helm template mto-observability "$CHART" >/dev/null && green "renders"
+
+step "1. helm template (defaults alert only on the operators a default MTO install runs)"
+# A default MTO install runs tenant-operator and hibernation-operator. With the
+# monitors on, the defaults must render their Down alerts and no alert for
+# finops-operator or template-operator-v2, which would page as absent.
+DEFAULT_ALERTS=$(helm template mto-observability "$CHART" --set prometheus.monitors.serviceMonitors.enabled=true \
+  | sed -n 's/^ *- alert: //p' | sort -u)
+for a in MTOTenantOperatorDown MTOHibernationOperatorDown; do
+  grep -qx "$a" <<<"$DEFAULT_ALERTS" || { red "defaults do not render $a"; exit 1; }
+done
+if grep -E '^MTO(Finops|Template|Cost)' <<<"$DEFAULT_ALERTS"; then
+  red "defaults render alerts for an operator a default MTO install does not run"; exit 1
+fi
+green "defaults render $(wc -l <<<"$DEFAULT_ALERTS" | tr -d ' ') alerts, none for finops-operator or template-operator-v2"
 
 step "1. helm template (finops-only profile renders)"
 helm template mto-observability "$CHART" -f "${CHART}/docs/examples/values-finops-only.yaml" \
