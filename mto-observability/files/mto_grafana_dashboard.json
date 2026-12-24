@@ -805,7 +805,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.99, sum by (le, job, webhook) (rate(controller_runtime_webhook_latency_seconds_bucket{job=~\"__TENANT_JOB__|__FINOPS_JOB__|__TEMPLATE_JOB__\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le, job, webhook) (rate(controller_runtime_webhook_latency_seconds_bucket{job=~\"__TENANT_JOB__|__FINOPS_JOB__|__HIBERNATION_JOB__|__TEMPLATE_JOB__\"}[$__rate_interval])))",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
@@ -851,7 +851,7 @@
       "id": 20,
       "type": "timeseries",
       "title": "Webhook requests by code",
-      "description": "5xx here are user-visible rejections on Fail-policy webhooks (MTO<Op>WebhookErrors). The hibernation webhook pod exports no metrics yet (upstream gap, SA-tracked).",
+      "description": "5xx here are user-visible rejections on Fail-policy webhooks (MTO<Op>WebhookErrors).",
       "datasource": {
         "type": "prometheus",
         "uid": "$datasource"
@@ -865,7 +865,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (job, code) (rate(controller_runtime_webhook_requests_total{job=~\"__TENANT_JOB__|__FINOPS_JOB__|__TEMPLATE_JOB__\"}[$__rate_interval]))",
+          "expr": "sum by (job, code) (rate(controller_runtime_webhook_requests_total{job=~\"__TENANT_JOB__|__FINOPS_JOB__|__HIBERNATION_JOB__|__TEMPLATE_JOB__\"}[$__rate_interval]))",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
