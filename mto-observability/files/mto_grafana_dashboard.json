@@ -138,7 +138,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(finops_costjob_last_execution_status{job=\"__FINOPS_JOB__\", status=~\"Failed|Error\"} == 1) or vector(0)",
+          "expr": "count(finops_costjob_last_execution_status{job=\"__FINOPS_JOB__\", status=~\"Failed|Error\"} == 1) or 0 * count(up{job=\"__FINOPS_JOB__\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
@@ -191,7 +191,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status{job=\"__FINOPS_JOB__\"}) >= 0 unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds{job=\"__FINOPS_JOB__\"}) or vector(0)",
+          "expr": "count(max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status{job=\"__FINOPS_JOB__\"}) >= 0 unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds{job=\"__FINOPS_JOB__\"}) or 0 * count(up{job=\"__FINOPS_JOB__\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
@@ -953,7 +953,7 @@
         },
         {
           "refId": "B",
-          "expr": "count(template_operator_instance_synced{job=\"__TEMPLATE_JOB__\", reason!=\"Frozen\"} == 0) or vector(0)",
+          "expr": "count(template_operator_instance_synced{job=\"__TEMPLATE_JOB__\", reason!=\"Frozen\"} == 0) or 0 * count(up{job=\"__TEMPLATE_JOB__\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
