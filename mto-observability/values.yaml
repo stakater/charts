@@ -209,10 +209,10 @@ prometheus:
         severity: critical
       costJobNeverSucceeded:
         enabled: true
-        # Page when a CostJob has existed for one interval plus this grace
-        # without a successful collection: a new CostJob first runs within one
-        # interval. Keep it under 2h: the rule looks back 26h and the longest
-        # interval is 24h.
+        # Page when a CostJob has no successful collection this long after the
+        # first scheduled run it existed for. The rule reads the schedule from
+        # finops_costjob_interval_seconds and assumes the CronJob schedules run
+        # in UTC, the time zone of kube-controller-manager on OpenShift.
         graceSeconds: 1800
         severity: critical
       costJobFailing:

@@ -39,7 +39,7 @@ matrix live in
 | Alert | Severity | Fires when |
 | --- | --- | --- |
 | `MTOCostDataStale` | critical | no successful collection for `intervals` (default 2) of the CostJob's own interval, for 10m — the headline alert |
-| `MTOCostJobNeverSucceeded` | critical | a CostJob has existed for one interval plus `graceSeconds` (default 30m) and never succeeded |
+| `MTOCostJobNeverSucceeded` | critical | a CostJob has never succeeded, `graceSeconds` (default 30m) after the first scheduled run it existed for |
 | `MTOCostJobFailing` | warning | last execution ended `Failed`/`Error` for 10m |
 | `MTOFinopsMetricsAbsent` | warning | no `finops_costjob` series scraped at all — the watchdog |
 

@@ -44,21 +44,30 @@ identical from here: data stops, the timestamp freezes, this pages.
 ### `MTOCostJobNeverSucceeded` — critical
 
 ```promql
-count_over_time((max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status))[26h:5m]) * 300
+count_over_time((max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status)
+  unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds)[1d:5m]) * 300
   > on (costjob, costjob_namespace, type)
-max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds[10m])) + 1800
+time() % max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds[10m]))
   unless on (costjob, costjob_namespace, type)
 last_over_time(finops_costjob_last_successful_execution_timestamp_seconds[10m])
+for: 30m   # graceSeconds
 ```
 
-The CostJob exists (its status series are published) but has never once succeeded, for
-longer than one interval plus a grace (`graceSeconds`, default 1800): a new CostJob
-first runs within one interval, up to 24h for a daily one. The left side is the
-CostJob's age, counted in 5-minute samples instead of a `for:`, which an operator
-restart would reset. Catches the day-one failure `MTOCostDataStale` cannot
-see: a new or re-created CostJob that never worked, so there is no last-success
-timestamp to age. The one-hot status gauge is deliberately published all-zero for a
-never-executed job to make this expressible.
+The CostJob exists (its status series are published), it existed at a scheduled run,
+and it has never once succeeded, `graceSeconds` (default 1800) after that run. finops
+renders clock-aligned CronJob schedules (`*/5 * * * *`, `0 */6 * * *`, `0 0 * * *`),
+so `time() % interval` is the time since the last scheduled run. This assumes the
+schedules run in UTC, the time zone of kube-controller-manager on OpenShift. The left
+side is how long the CostJob has existed without a success timestamp, counted in
+5-minute samples over one day. It is larger than the time since the last run exactly
+when the CostJob existed at that run. One day covers the longest interval (24h), so the
+rule works with the 24h retention of user-workload monitoring. A CostJob deleted and
+recreated under the same name counts from its recreation, because the old one had a
+success. The expression bridges a gap of up to 10m, so an operator restart does not
+reset `for:`. Catches the day-one failure `MTOCostDataStale` cannot see: a new
+or re-created CostJob that never worked, so there is no last-success timestamp to age.
+The one-hot status gauge is deliberately published all-zero for a never-executed job to
+make this expressible.
 
 ### `MTOCostJobFailing` — warning, escalating critical
 
