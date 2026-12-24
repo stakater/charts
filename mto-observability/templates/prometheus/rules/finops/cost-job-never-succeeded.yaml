@@ -25,21 +25,22 @@ spec:
           # existed at, while it has no success. finops renders clock-aligned
           # schedules ("*/5 * * * *", "0 */6 * * *", "0 0 * * *") and
           # kube-controller-manager runs in UTC, so time() % interval is the
-          # time since the last run. The left side is how long the CostJob has
-          # existed without a success timestamp: its status series sampled
-          # every 5m over one day, 300s per sample. It is larger than the time
-          # since the last run exactly when the CostJob existed at that run.
-          # A CostJob recreated under the same name counts from its
-          # recreation, because the old one had a success. One day covers the
-          # longest interval (24h), so a 24h retention is enough. The
-          # expression groups by the CostJob and bridges 10m, so an operator
-          # restart (a gap, then new pod and instance labels) does not reset
-          # `for`, and a CostJob that has succeeded stays out of the alert
-          # during the gap.
+          # time since the last run. The left side is the time since the
+          # CostJob was first seen without a success timestamp, at 5m steps
+          # over 25h. It is at least the time since the last run exactly when
+          # the CostJob existed at that run. Only the first step counts, so a
+          # gap in the series does not shorten it. A 24h retention is enough:
+          # it still holds the last run of a daily CostJob. A CostJob
+          # recreated under the same name counts from its recreation only if
+          # the old one had a success timestamp for all of the 25h. Otherwise
+          # it keeps the old one's age (README, Known limits). The expression
+          # groups by the CostJob and bridges 10m, so an operator restart (a
+          # gap, then new pod and instance labels) does not reset `for`, and a
+          # CostJob that has succeeded stays out of the alert during the gap.
           expr: |
-            count_over_time((max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status{job="{{ $op.job }}"})
-              unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds{job="{{ $op.job }}"})[1d:5m]) * 300
-              > on (costjob, costjob_namespace, type)
+            time() - min_over_time(timestamp(max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status{job="{{ $op.job }}"})
+              unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds{job="{{ $op.job }}"})[25h:5m])
+              >= on (costjob, costjob_namespace, type)
             time() % max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds{job="{{ $op.job }}"}[10m]))
               unless on (costjob, costjob_namespace, type)
             last_over_time(finops_costjob_last_successful_execution_timestamp_seconds{job="{{ $op.job }}"}[10m])

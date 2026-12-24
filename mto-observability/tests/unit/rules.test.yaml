@@ -453,6 +453,69 @@ tests:
       - eval_time: 52m
         alertname: MTOCostJobNeverSucceeded
         exp_alerts: []
+  # Operator restart near midnight: a daily CostJob first seen at 01:00 never
+  # succeeds, so it pages at 00:30 the next day. At 23:30 that day pod
+  # finops-a's series end, and finops-b publishes them from 23:36. The alert
+  # stays firing through midnight. It must not resolve before midnight and
+  # page again at 00:30.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '_x60 0x2789 stale'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x60 86400x2789 stale'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-b", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '_x2856 0x64'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-b", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x2856 86400x64'
+    alert_rule_test:
+      - eval_time: 47h25m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: &daily_never_succeeded
+          - exp_labels:
+              severity: critical
+              rulesgroup: mto
+              costjob: daily
+              costjob_namespace: finops
+              type: ResourceCostCollection
+            exp_annotations:
+              summary: "CostJob daily has never succeeded"
+              description: "CostJob daily (ResourceCostCollection, namespace finops) was due to run at least once, more than 1800s ago, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
+      - eval_time: 47h55m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: *daily_never_succeeded
+      - eval_time: 48h20m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: *daily_never_succeeded
+  # A young CostJob: an hourly CostJob first seen at 00:57 exists at its
+  # first run at 01:00 and never succeeds, so it pages at 01:30. An operator
+  # restart from 01:07 to 01:14 must not move the page to the next run.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="young", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '_x57 0x9 stale'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="young", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x57 3600x9 stale'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-b", costjob="young", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '_x74 0x60'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-b", costjob="young", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x74 3600x60'
+    alert_rule_test:
+      - eval_time: 88m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: []
+      - eval_time: 91m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: mto
+              costjob: young
+              costjob_namespace: finops
+              type: ResourceCostCollection
+            exp_annotations:
+              summary: "CostJob young has never succeeded"
+              description: "CostJob young (ResourceCostCollection, namespace finops) was due to run at least once, more than 1800s ago, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
 
   # ------------------------------------------------ failing (runs but fails)
   - interval: 1m

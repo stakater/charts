@@ -46,8 +46,8 @@ matrix live in
 
 Thresholds are placeholders until a live baseline; every one is a value under
 `prometheus.rules.mto.*` / `prometheus.rules.finops.*`. The finops rules group by the
-CostJob (`costjob`, `costjob_namespace`, `type`) and bridge the gap after an operator
-restart, so a restart neither resolves nor restarts them. Monitors default **off**;
+CostJob (`costjob`, `costjob_namespace`, `type`) and bridge a gap of up to 10m after an
+operator restart, so a restart neither resolves nor restarts them. Monitors default **off**;
 enabling them creates one headless Service per controller deployment, one
 ServiceMonitor per operator, and the scraper ServiceAccount/token bound to a
 `GET /metrics` ClusterRole (the upstream pods declare no container ports and share
@@ -130,6 +130,15 @@ mto:
 ```
 
 Remove the override when you upgrade to a release that serves https.
+
+## Known limits
+
+- `MTOCostJobNeverSucceeded` cannot tell a recreated CostJob from the old CostJob
+  of the same name. The finops metrics carry no creation time. If the old CostJob
+  had no success at some point in the past 25h, the new one keeps its age. Then
+  the alert can fire, or stay firing, up to one interval before the new CostJob's
+  first scheduled run (up to a day for a daily CostJob). The alert resolves at the
+  first success.
 
 ## Development
 
