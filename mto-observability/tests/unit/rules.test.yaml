@@ -95,8 +95,7 @@ tests:
         exp_alerts: []
 
   # ------------------------------------------------ reconcile error ratio
-  # 2 errors/min of 10 reconciles/min = 20% > 10% for 15m -> fires; errors
-  # stopping resolves it.
+  # 2 errors/min of 10 reconciles/min = 20% > 10% for 15m -> fires.
   - interval: 1m
     input_series:
       - series: 'controller_runtime_reconcile_errors_total{job="mto-finops-operator", controller="costjob"}'
@@ -114,14 +113,26 @@ tests:
             exp_annotations:
               summary: "finops-operator controller costjob is failing reconciles"
               description: "More than 10% of costjob reconciles errored over the last 15m (current ratio 20%). The resources this controller owns are not converging; its logs name the failing object."
+  # Errors stop at 30m: the 15m ratio falls under 10% at about 38m, which
+  # resolves it.
   - interval: 1m
     input_series:
       - series: 'controller_runtime_reconcile_errors_total{job="mto-finops-operator", controller="costjob"}'
-        values: '0x45'
+        values: '0+2x30 60x30'
       - series: 'controller_runtime_reconcile_total{job="mto-finops-operator", controller="costjob"}'
-        values: '0+10x45'
+        values: '0+10x60'
     alert_rule_test:
-      - eval_time: 40m
+      - eval_time: 25m
+        alertname: MTOFinopsOperatorReconcileErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: mto
+              controller: costjob
+            exp_annotations:
+              summary: "finops-operator controller costjob is failing reconciles"
+              description: "More than 10% of costjob reconciles errored over the last 15m (current ratio 20%). The resources this controller owns are not converging; its logs name the failing object."
+      - eval_time: 45m
         alertname: MTOFinopsOperatorReconcileErrors
         exp_alerts: []
 
@@ -141,11 +152,22 @@ tests:
             exp_annotations:
               summary: "tenant-operator workqueue tenant is backing up"
               description: "Queue tenant has held more than 50 items for 15m (currently 100). Work is arriving faster than the controller drains it — tenants see slow convergence before anything errors."
+  # The queue drains at 21m, which resolves it.
   - interval: 1m
     input_series:
       - series: 'workqueue_depth{job="mto-tenant-operator", name="tenant"}'
-        values: '100x5 0x30'
+        values: '100x20 0x20'
     alert_rule_test:
+      - eval_time: 18m
+        alertname: MTOTenantOperatorWorkqueueBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: mto
+              name: tenant
+            exp_annotations:
+              summary: "tenant-operator workqueue tenant is backing up"
+              description: "Queue tenant has held more than 50 items for 15m (currently 100). Work is arriving faster than the controller drains it — tenants see slow convergence before anything errors."
       - eval_time: 30m
         alertname: MTOTenantOperatorWorkqueueBacklog
         exp_alerts: []
@@ -176,8 +198,7 @@ tests:
         exp_alerts: []
 
   # ------------------------------------------------ webhook latency p99
-  # Every request lands between 1s and 5s -> p99 ~ 5s > 1s; requests moving
-  # into the <=1s bucket resolves it.
+  # Every request lands between 1s and 5s -> p99 ~ 5s > 1s.
   - interval: 1m
     input_series:
       - series: 'controller_runtime_webhook_latency_seconds_bucket{job="mto-finops-operator", webhook="/validate-offering", le="1"}'
@@ -197,16 +218,28 @@ tests:
             exp_annotations:
               summary: "finops-operator webhook /validate-offering is slow"
               description: "p99 admission latency of /validate-offering has been above 1s for 10m (currently 4.959999999999999s). The webhook sits in the write path of the requests it guards — its latency is every caller's latency."
+  # Requests move into the <=1s bucket from 21m. Once the 15m window holds
+  # no slow request, p99 is under 1s, which resolves it.
   - interval: 1m
     input_series:
       - series: 'controller_runtime_webhook_latency_seconds_bucket{job="mto-finops-operator", webhook="/validate-offering", le="1"}'
-        values: '0+10x30'
+        values: '0x20 10+10x20'
       - series: 'controller_runtime_webhook_latency_seconds_bucket{job="mto-finops-operator", webhook="/validate-offering", le="5"}'
-        values: '0+10x30'
+        values: '0+10x40'
       - series: 'controller_runtime_webhook_latency_seconds_bucket{job="mto-finops-operator", webhook="/validate-offering", le="+Inf"}'
-        values: '0+10x30'
+        values: '0+10x40'
     alert_rule_test:
-      - eval_time: 25m
+      - eval_time: 18m
+        alertname: MTOFinopsOperatorWebhookLatencyHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: mto
+              webhook: /validate-offering
+            exp_annotations:
+              summary: "finops-operator webhook /validate-offering is slow"
+              description: "p99 admission latency of /validate-offering has been above 1s for 10m (currently 4.959999999999999s). The webhook sits in the write path of the requests it guards — its latency is every caller's latency."
+      - eval_time: 45m
         alertname: MTOFinopsOperatorWebhookLatencyHigh
         exp_alerts: []
 
