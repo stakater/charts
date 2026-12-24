@@ -80,10 +80,10 @@ per story; killing a weak Draft here is the method working.
    **on an OperatorHub install nothing scrapes MTO until this chart does.**
 4. **Custom metrics are five GAUGES under `multi_tenant_operator_*`** — now settled:
    `reconcile_count{kind,name}` and `reconcile_seconds{kind,name}` **[captured]** on
-   the **tenant controller only**, exactly as predicted; `resources_deployed`,
-   `resources_deployed_total` and `reconcile_error` are **[captured, lazy]** — they
-   register only when the manifest-deploy path runs / a resource errors (the lab
-   Tenant exercised neither). All gauges — `rate()` applies to **none** of them.
+   the **tenant controller only**, exactly as predicted. `resources_deployed`,
+   `resources_deployed_total` and `reconcile_error` are **[absent]**: tenant-operator
+   registers them, but no code path sets them, so they never have series. The chart
+   reads none of them. All gauges — `rate()` applies to **none** of them.
    `reconcile_error` carries the **error text in a label** (unbounded cardinality:
    alert on presence, never aggregate across `errors`).
 5. **Webhook failure policies split in two** **[bundle]**: `failurePolicy: Fail` on the
@@ -264,7 +264,8 @@ quotas, and stay that way.
 > logs.**
 
 - **Metric(s):** `multi_tenant_operator_reconcile_error{kind,name,namespace,state} > 0`
-  **[documented]** — expression must aggregate WITHOUT the `errors` label (fact 4)
+  **[absent]** (fact 4): deferred until tenant-operator sets it. The expression must
+  aggregate WITHOUT the `errors` label
 - **SLI:** count of resources in error, by kind
 - **SLO:** 0 sustained | **SLA:** ✅ candidate
 - **Alert:** `MTOResourceReconcileError` — `count by (kind) (… > 0)` for 15m → warning,
@@ -309,13 +310,13 @@ quotas, and stay that way.
 
 What has MTO built, for whom, and how fast — context for every alert above. No paging.
 
-## Story 4.1 — What is deployed per tenant? 🔨 Built (dashboard panel)
+## Story 4.1 — What is deployed per tenant? 📝 Draft — deferred, metrics [absent] (fact 4)
 
 > **As a platform operator, I want to see what MTO has deployed per kind and namespace,
 > because "what did the operator just change" is the first question in every incident.**
 
 - **Metric(s):** `multi_tenant_operator_resources_deployed_total{kind,name,namespace}`,
-  `…_resources_deployed{…,type}` **[documented]**
+  `…_resources_deployed{…,type}` **[absent]**: the panel was removed
 - **Dashboard:** deployed-resources by kind; per-namespace drill-down. No alert.
 
 ## Story 4.2 — Which reconciles are slow? 🔨 Built (dashboard panel)
