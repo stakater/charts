@@ -8,10 +8,12 @@ mto:
     tenant-operator:
       namespace: multi-tenant-operator
     finops-operator:
+      enabled: true
       namespace: finops-operator-system
     hibernation-operator:
       namespace: hibernation-operator-system
     template-operator:
+      enabled: true
       namespace: template-operator-v2-system
 grafana:
   dashboard:

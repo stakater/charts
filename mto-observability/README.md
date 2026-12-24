@@ -18,7 +18,7 @@ user-workload monitoring (UWM) and the grafana-operator.
 
 ## Alerts (Tier 2 — rendered per enabled operator)
 
-For each of the four operators (`<Op>` = TenantOperator / FinopsOperator /
+For each enabled operator (`<Op>` = TenantOperator / FinopsOperator /
 HibernationOperator / TemplateOperator):
 
 | Alert | Severity | Fires when |
@@ -32,7 +32,8 @@ HibernationOperator / TemplateOperator):
 ## Alerts (Tier 1 — the finops cost pipeline)
 
 Built on the `finops_costjob_*` gauges (needs a finops-operator release carrying
-them); the full spec and failure-shape matrix live in
+them, and `mto.operators.finops-operator.enabled`); the full spec and failure-shape
+matrix live in
 [`docs/finops-alerts.md`](docs/finops-alerts.md):
 
 | Alert | Severity | Fires when |
@@ -72,8 +73,15 @@ phases/out-of-sync), and process/API saturation. Job labels are substituted from
 
 ## Running only part of the suite
 
-Each operator has its own switch: `mto.operators.<name>.enabled`. A cluster running
-only finops-operator sets the other three to `false`
+Each operator has its own switch: `mto.operators.<name>.enabled`. The defaults match
+a default MTO install, which runs tenant-operator and hibernation-operator. MTO
+deploys finops-operator only when the IntegrationConfig sets
+`spec.components.showback: true`, and template-operator-v2 only when it sets
+`spec.components.templateOperatorV2.mode: Managed`. Enable the matching entry when you
+turn either on. Do not enable an operator the cluster does not run: its `Down` alert
+pages, because the alert cannot tell an operator that is not installed from one that
+is gone. A cluster running only finops-operator enables it and sets the other two to
+`false`
 ([docs/examples/values-finops-only.yaml](docs/examples/values-finops-only.yaml)) and
 gets exactly the finops scrape surface and its nine alerts — no dead targets, no
 absent()-alerts for operators that are not installed. The shared dashboard's panels

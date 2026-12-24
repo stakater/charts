@@ -12,8 +12,8 @@ mto:
       enabled: false
     hibernation-operator:
       enabled: false
-    template-operator:
-      enabled: false
+    finops-operator:
+      enabled: true
 prometheus:
   monitors:
     serviceMonitors:
