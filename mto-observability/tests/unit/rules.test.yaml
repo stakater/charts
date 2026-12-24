@@ -337,8 +337,8 @@ tests:
 
   # ------------------------------------------------ never succeeded
   # One-minute CostJob, one-hot present and all zero (never executed), no
-  # success timestamp. It pages once it has existed for one interval plus the
-  # 1800s grace (the age counts 300s per 5m sample): at 40m, 9 samples = 2700s.
+  # success timestamp. Test time 0 is midnight UTC, so its first scheduled run
+  # is at 0. It pages the 1800s grace later, at 30m.
   - interval: 1m
     input_series:
       - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="new-job", costjob_namespace="finops", type="SubscriptionChargeCollection", status="Success"}'
@@ -362,18 +362,36 @@ tests:
               type: SubscriptionChargeCollection
             exp_annotations:
               summary: "CostJob new-job has never succeeded"
-              description: "CostJob new-job (SubscriptionChargeCollection, namespace finops) has existed for about 45m 0s, more than one interval plus 1800s, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
-  # A new daily CostJob runs first within 24h: 3h without a success is no page.
+              description: "CostJob new-job (SubscriptionChargeCollection, namespace finops) was due to run at least once, more than 1800s ago, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
+  # A daily CostJob created at 02:00 UTC that never runs. Its first scheduled
+  # run is at midnight (24h), so there is no page before then, nor within the
+  # grace after it. At 26h the rule has only 24h of history (a 24h retention)
+  # and fires.
   - interval: 1m
     input_series:
       - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="new-daily", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
-        values: '0x200'
+        values: '_x120 0x1440'
       - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="new-daily", costjob_namespace="finops", type="ResourceCostCollection"}'
-        values: '86400x200'
+        values: '_x120 86400x1440'
     alert_rule_test:
-      - eval_time: 180m
+      - eval_time: 23h55m
         alertname: MTOCostJobNeverSucceeded
         exp_alerts: []
+      - eval_time: 24h20m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: []
+      - eval_time: 26h
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: mto
+              costjob: new-daily
+              costjob_namespace: finops
+              type: ResourceCostCollection
+            exp_annotations:
+              summary: "CostJob new-daily has never succeeded"
+              description: "CostJob new-daily (ResourceCostCollection, namespace finops) was due to run at least once, more than 1800s ago, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
   # Resolves the moment a success timestamp exists.
   - interval: 1m
     input_series:
@@ -387,6 +405,34 @@ tests:
       - eval_time: 45m
         alertname: MTOCostJobNeverSucceeded
         exp_alerts: []
+  # An hourly CostJob that has succeeded is deleted at 120m and recreated
+  # under the same name at 130m (for example, showback turned off and on).
+  # Its age counts from 130m, so there is no page before its first run at
+  # 180m; with no success, it pages the grace later.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '1x120 stale _x8 0x100'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '3600x120 stale _x8 3600x100'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '3600x120 stale'
+    alert_rule_test:
+      - eval_time: 175m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: []
+      - eval_time: 211m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: mto
+              costjob: hourly
+              costjob_namespace: finops
+              type: ResourceCostCollection
+            exp_annotations:
+              summary: "CostJob hourly has never succeeded"
+              description: "CostJob hourly (ResourceCostCollection, namespace finops) was due to run at least once, more than 1800s ago, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
   # Operator restart: a CostJob that has succeeded loses all its series for
   # two minutes (51m-52m). It must not read as never succeeded in that gap.
   - interval: 1m
