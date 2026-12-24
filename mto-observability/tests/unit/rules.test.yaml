@@ -24,8 +24,8 @@ tests:
               pod: finops-0
               control_plane: controller-manager
             exp_annotations:
-              summary: "finops-operator is down or not being scraped"
-              description: "No metrics from job mto-finops-operator (pod finops-0, controller controller-manager) for 5m: the pod is down, crash-looping, or the scrape is broken. Its controllers are not reconciling, and while its Fail-policy admission webhooks are unreachable the writes they guard are rejected cluster-wide. Check the pods in the operator namespace and the PodMonitor's target status."
+              summary: "finops-operator is down, crash-looping or not being scraped"
+              description: "Job mto-finops-operator (pod finops-0, controller controller-manager) has been unreachable, missing from the scrape, or restarting (more than 2 restarts in 30m) for 5m: the pod is down, crash-looping, or the scrape is broken. Its controllers are not reconciling, and while its Fail-policy admission webhooks are unreachable the writes they guard are rejected cluster-wide. Check the pods in the operator namespace and the ServiceMonitor's target status."
 
   # ------------------------------------------------ operator down: resolves
   - interval: 1m
@@ -53,10 +53,45 @@ tests:
               rulesgroup: mto
               job: mto-hibernation-operator
             exp_annotations:
-              summary: "hibernation-operator is down or not being scraped"
-              description: "No metrics from job mto-hibernation-operator (pod , controller ) for 5m: the pod is down, crash-looping, or the scrape is broken. Its controllers are not reconciling, and while its Fail-policy admission webhooks are unreachable the writes they guard are rejected cluster-wide. Check the pods in the operator namespace and the PodMonitor's target status."
+              summary: "hibernation-operator is down, crash-looping or not being scraped"
+              description: "Job mto-hibernation-operator (pod , controller ) has been unreachable, missing from the scrape, or restarting (more than 2 restarts in 30m) for 5m: the pod is down, crash-looping, or the scrape is broken. Its controllers are not reconciling, and while its Fail-policy admission webhooks are unreachable the writes they guard are rejected cluster-wide. Check the pods in the operator namespace and the ServiceMonitor's target status."
       - eval_time: 7m
         alertname: MTOTenantOperatorDown
+        exp_alerts: []
+
+  # ---------------------------------- operator down: crash loop
+  # The container serves one scrape in three, so up == 0 never lasts the 5m
+  # `for`; its process start time changes every 3m, which the changes() half
+  # catches.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="mto-template-operator", pod="tpl-0", control_plane="controller-manager"}'
+        values: '1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1'
+      - series: 'process_start_time_seconds{job="mto-template-operator", pod="tpl-0", control_plane="controller-manager"}'
+        values: '100 _ _ 280 _ _ 460 _ _ 640 _ _ 820 _ _ 1000 _ _ 1180 _ _ 1360 _ _ 1540'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MTOTemplateOperatorDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: mto
+              job: mto-template-operator
+              pod: tpl-0
+              control_plane: controller-manager
+            exp_annotations:
+              summary: "template-operator is down, crash-looping or not being scraped"
+              description: "Job mto-template-operator (pod tpl-0, controller controller-manager) has been unreachable, missing from the scrape, or restarting (more than 2 restarts in 30m) for 5m: the pod is down, crash-looping, or the scrape is broken. Its controllers are not reconciling, and while its Fail-policy admission webhooks are unreachable the writes they guard are rejected cluster-wide. Check the pods in the operator namespace and the ServiceMonitor's target status."
+  # One restart (a rollout or an eviction) is not a crash loop.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="mto-template-operator", pod="tpl-0", control_plane="controller-manager"}'
+        values: '1x30'
+      - series: 'process_start_time_seconds{job="mto-template-operator", pod="tpl-0", control_plane="controller-manager"}'
+        values: '100x10 700x20'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: MTOTemplateOperatorDown
         exp_alerts: []
 
   # ------------------------------------------------ reconcile error ratio
@@ -176,74 +211,177 @@ tests:
         exp_alerts: []
 
   # ================================================= Tier 1: finops cost pipeline
+  # Series carry the scrape's pod label: an operator restart replaces it, and
+  # the rules group it away. The CostJob's own namespace is costjob_namespace
+  # (the scrape sets namespace to the operator's).
   # ------------------------------------------------ cost data stale (the headline)
-  # Last success at t=600s, frozen. At eval 180m: time()-600 = 10200s > 7200s.
+  # Hourly CostJob, last success at t=600s, frozen. The age passes 2 intervals
+  # (7200s) at 130m; with the 10m `for` it fires from 140m. At 180m the age is
+  # 10800-600 = 10200s.
   - interval: 1m
     input_series:
-      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", costjob="daily", namespace="finops-operator-system", type="ResourceCostCollection"}'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
         values: '600x200'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '3600x200'
     alert_rule_test:
+      - eval_time: 135m
+        alertname: MTOCostDataStale
+        exp_alerts: []
       - eval_time: 180m
         alertname: MTOCostDataStale
         exp_alerts:
           - exp_labels:
               severity: critical
               rulesgroup: mto
-              job: mto-finops-operator
-              costjob: daily
-              namespace: finops-operator-system
+              costjob: hourly
+              costjob_namespace: finops
               type: ResourceCostCollection
             exp_annotations:
-              summary: "Cost data from CostJob daily is stale"
-              description: "CostJob daily (ResourceCostCollection, namespace finops-operator-system) has had no successful collection for over 7200s. Every way this happens — CronJob suspended, unpullable image, quota blocking the pod, loader crash, OpenCost or PostgreSQL down — looks identical: cost data has silently stopped and billing/showback is running on stale numbers. Check the CronJob and its latest Job's pods in the operator namespace; the CostJob's executionHistory carries any error."
-  # Resolves when a fresh success lands: timestamp jumps near now.
+              summary: "Cost data from CostJob hourly is stale"
+              description: "CostJob hourly (ResourceCostCollection, namespace finops) last collected successfully 2h 50m 0s ago, more than 2 of its intervals. Every way this happens — CronJob suspended, unpullable image, quota blocking the pod, loader crash, OpenCost or PostgreSQL down — looks identical: cost data has silently stopped and billing/showback is running on stale numbers. Check the CronJob and its latest Job's pods in the operator namespace; the CostJob's executionHistory carries any error."
+  # Resolves when a fresh success lands: the timestamp jumps near now.
   - interval: 1m
     input_series:
-      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", costjob="daily", namespace="finops-operator-system", type="ResourceCostCollection"}'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
         values: '600x150 10200x100'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '3600x250'
     alert_rule_test:
       - eval_time: 240m
         alertname: MTOCostDataStale
         exp_alerts: []
-
-  # ------------------------------------------------ never succeeded
-  # One-hot present (all-zero: never executed), no success timestamp series.
+  # A daily CostJob (the CRD default interval) whose last success is 3h old is
+  # on schedule: the threshold is its own 2 x 24h, not one cluster-wide number.
   - interval: 1m
     input_series:
-      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", costjob="new-job", namespace="finops-operator-system", type="SubscriptionChargeCollection", status="Success"}'
-        values: '0x40'
-      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", costjob="new-job", namespace="finops-operator-system", type="SubscriptionChargeCollection", status="Failed"}'
-        values: '0x40'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '600x200'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '86400x200'
     alert_rule_test:
-      - eval_time: 35m
+      - eval_time: 190m
+        alertname: MTOCostDataStale
+        exp_alerts: []
+  # Operator restart while firing: pod finops-a's series end at 170m, and the
+  # new pod finops-b publishes them from 173m. The alert stays firing through
+  # the gap; a reset `for` would leave it pending until 183m.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '600x170 stale'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '3600x170 stale'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-b", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x173 600x30'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-b", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x173 3600x30'
+    alert_rule_test:
+      - eval_time: 172m
+        alertname: MTOCostDataStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: mto
+              costjob: hourly
+              costjob_namespace: finops
+              type: ResourceCostCollection
+            exp_annotations:
+              summary: "Cost data from CostJob hourly is stale"
+              description: "CostJob hourly (ResourceCostCollection, namespace finops) last collected successfully 2h 42m 0s ago, more than 2 of its intervals. Every way this happens — CronJob suspended, unpullable image, quota blocking the pod, loader crash, OpenCost or PostgreSQL down — looks identical: cost data has silently stopped and billing/showback is running on stale numbers. Check the CronJob and its latest Job's pods in the operator namespace; the CostJob's executionHistory carries any error."
+      - eval_time: 175m
+        alertname: MTOCostDataStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: mto
+              costjob: hourly
+              costjob_namespace: finops
+              type: ResourceCostCollection
+            exp_annotations:
+              summary: "Cost data from CostJob hourly is stale"
+              description: "CostJob hourly (ResourceCostCollection, namespace finops) last collected successfully 2h 45m 0s ago, more than 2 of its intervals. Every way this happens — CronJob suspended, unpullable image, quota blocking the pod, loader crash, OpenCost or PostgreSQL down — looks identical: cost data has silently stopped and billing/showback is running on stale numbers. Check the CronJob and its latest Job's pods in the operator namespace; the CostJob's executionHistory carries any error."
+
+  # ------------------------------------------------ never succeeded
+  # One-minute CostJob, one-hot present and all zero (never executed), no
+  # success timestamp. It pages once it has existed for one interval plus the
+  # 1800s grace (the age counts 300s per 5m sample): at 40m, 9 samples = 2700s.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="new-job", costjob_namespace="finops", type="SubscriptionChargeCollection", status="Success"}'
+        values: '0x60'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="new-job", costjob_namespace="finops", type="SubscriptionChargeCollection", status="Failed"}'
+        values: '0x60'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="new-job", costjob_namespace="finops", type="SubscriptionChargeCollection"}'
+        values: '60x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: []
+      - eval_time: 40m
         alertname: MTOCostJobNeverSucceeded
         exp_alerts:
           - exp_labels:
               severity: critical
               rulesgroup: mto
               costjob: new-job
-              namespace: finops-operator-system
+              costjob_namespace: finops
               type: SubscriptionChargeCollection
             exp_annotations:
               summary: "CostJob new-job has never succeeded"
-              description: "CostJob new-job (SubscriptionChargeCollection, namespace finops-operator-system) exists but has never completed a successful collection (30m grace). Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
+              description: "CostJob new-job (SubscriptionChargeCollection, namespace finops) has existed for about 45m 0s, more than one interval plus 1800s, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
+  # A new daily CostJob runs first within 24h: 3h without a success is no page.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="new-daily", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '0x200'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="new-daily", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '86400x200'
+    alert_rule_test:
+      - eval_time: 180m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: []
   # Resolves the moment a success timestamp exists.
   - interval: 1m
     input_series:
-      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", costjob="new-job", namespace="finops-operator-system", type="SubscriptionChargeCollection", status="Success"}'
-        values: '0x10 1x30'
-      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", costjob="new-job", namespace="finops-operator-system", type="SubscriptionChargeCollection"}'
-        values: '_x10 600x30'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="new-job", costjob_namespace="finops", type="SubscriptionChargeCollection", status="Success"}'
+        values: '0x40 1x20'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="new-job", costjob_namespace="finops", type="SubscriptionChargeCollection"}'
+        values: '60x60'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-a", costjob="new-job", costjob_namespace="finops", type="SubscriptionChargeCollection"}'
+        values: '_x40 2400x20'
     alert_rule_test:
-      - eval_time: 35m
+      - eval_time: 45m
+        alertname: MTOCostJobNeverSucceeded
+        exp_alerts: []
+  # Operator restart: a CostJob that has succeeded loses all its series for
+  # two minutes (51m-52m). It must not read as never succeeded in that gap.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '1x50 stale'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '60x50 stale'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-a", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '0+60x50 stale'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-b", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '_x53 1x10'
+      - series: 'finops_costjob_interval_seconds{job="mto-finops-operator", pod="finops-b", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x53 60x10'
+      - series: 'finops_costjob_last_successful_execution_timestamp_seconds{job="mto-finops-operator", pod="finops-b", costjob="hourly", costjob_namespace="finops", type="ResourceCostCollection"}'
+        values: '_x53 3180+60x10'
+    alert_rule_test:
+      - eval_time: 52m
         alertname: MTOCostJobNeverSucceeded
         exp_alerts: []
 
   # ------------------------------------------------ failing (runs but fails)
   - interval: 1m
     input_series:
-      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", costjob="daily", namespace="finops-operator-system", type="ResourceCostCollection", status="Failed"}'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Failed"}'
         values: '1x30'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '0x30'
     alert_rule_test:
       - eval_time: 15m
         alertname: MTOCostJobFailing
@@ -251,9 +389,8 @@ tests:
           - exp_labels:
               severity: warning
               rulesgroup: mto
-              job: mto-finops-operator
               costjob: daily
-              namespace: finops-operator-system
+              costjob_namespace: finops
               type: ResourceCostCollection
               status: Failed
             exp_annotations:
@@ -262,12 +399,50 @@ tests:
   # Recovers: the one-hot flips to Success.
   - interval: 1m
     input_series:
-      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", costjob="daily", namespace="finops-operator-system", type="ResourceCostCollection", status="Failed"}'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Failed"}'
         values: '1x10 0x30'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
+        values: '0x10 1x30'
     alert_rule_test:
       - eval_time: 30m
         alertname: MTOCostJobFailing
         exp_alerts: []
+  # Operator restart while firing: the series move from pod finops-a to
+  # finops-b with a gap at 21m-22m. The alert stays firing; a reset `for` would
+  # leave it pending until 33m.
+  - interval: 1m
+    input_series:
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Failed"}'
+        values: '1x20 stale'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-b", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Failed"}'
+        values: '_x23 1x20'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: MTOCostJobFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: mto
+              costjob: daily
+              costjob_namespace: finops
+              type: ResourceCostCollection
+              status: Failed
+            exp_annotations:
+              summary: "CostJob daily is failing"
+              description: "The last execution of CostJob daily (ResourceCostCollection) ended Failed and it has stayed failing for 10m. The job runs but cannot complete — check OpenCost reachability, PostgreSQL and credentials in the loader Job's logs; the CostJob's executionHistory carries the error text."
+      - eval_time: 25m
+        alertname: MTOCostJobFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: mto
+              costjob: daily
+              costjob_namespace: finops
+              type: ResourceCostCollection
+              status: Failed
+            exp_annotations:
+              summary: "CostJob daily is failing"
+              description: "The last execution of CostJob daily (ResourceCostCollection) ended Failed and it has stayed failing for 10m. The job runs but cannot complete — check OpenCost reachability, PostgreSQL and credentials in the loader Job's logs; the CostJob's executionHistory carries the error text."
 
   # ------------------------------------------------ metrics absent (watchdog)
   - interval: 1m
@@ -287,7 +462,7 @@ tests:
               description: "No finops_costjob series are being scraped: the finops-operator is down, the scrape is broken, the running version predates the gauges, or no CostJob exists on this cluster. While this fires, the cost-pipeline alerts (MTOCostDataStale and friends) are blind. If no CostJob is expected here, disable this alert."
   - interval: 1m
     input_series:
-      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", costjob="daily", namespace="finops-operator-system", type="ResourceCostCollection", status="Success"}'
+      - series: 'finops_costjob_last_execution_status{job="mto-finops-operator", pod="finops-a", costjob="daily", costjob_namespace="finops", type="ResourceCostCollection", status="Success"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 20m

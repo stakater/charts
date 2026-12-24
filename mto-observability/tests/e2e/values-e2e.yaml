@@ -1,17 +1,16 @@
-# E2e overlay: lab namespaces/schemes (the kind suite runs cert-less, so
-# tenant + hibernation serve plain http) and SHRUNK alert windows so every
-# fire/resolve cycle completes in minutes. Never use these thresholds anywhere
-# real.
+# E2e overlay: lab namespaces and SHRUNK alert windows so every fire/resolve
+# cycle completes in minutes. Never use these thresholds anywhere real. The
+# schemes are the chart's (https): tenant-operator and hibernation-operator
+# builds that do not honor --metrics-secure serve plain http, so add
+# scheme: http to those two when the lab runs such builds.
 mto:
   operators:
     tenant-operator:
       namespace: multi-tenant-operator
-      scheme: http
     finops-operator:
       namespace: finops-operator-system
     hibernation-operator:
       namespace: hibernation-operator-system
-      scheme: http
     template-operator:
       namespace: template-operator-v2-system
 grafana:
@@ -52,12 +51,13 @@ prometheus:
     finops:
       costDataStale:
         enabled: true
-        staleAfterSeconds: 180
+        # The lab CostJobs run every 1m: stale after 2 x 60s.
+        intervals: 2
         for: 1m
         severity: critical
       costJobNeverSucceeded:
         enabled: true
-        for: 3m
+        graceSeconds: 120
         severity: critical
       costJobFailing:
         enabled: true

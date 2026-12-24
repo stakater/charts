@@ -19,8 +19,17 @@ spec:
     - name: mto.finops.cost-job-failing
       rules:
         - alert: MTOCostJobFailing
+          # Reads the current series of the CostJob; while it has none (the gap
+          # after an operator restart) it reads the last value of the past 10m,
+          # so the gap neither resolves the alert nor resets `for`. Grouped by the
+          # CostJob, so the new pod's series continue the same alert.
           expr: |
-            finops_costjob_last_execution_status{job="{{ $op.job }}", status=~"Failed|Error"} == 1
+            (
+              max by (costjob, costjob_namespace, type, status) (finops_costjob_last_execution_status{job="{{ $op.job }}", status=~"Failed|Error"})
+              or
+              max by (costjob, costjob_namespace, type, status) (last_over_time(finops_costjob_last_execution_status{job="{{ $op.job }}", status=~"Failed|Error"}[10m]))
+                unless on (costjob, costjob_namespace, type) finops_costjob_last_execution_status{job="{{ $op.job }}"}
+            ) == 1
           for: {{ $r.for }}
           labels:
             severity: {{ $r.severity }}

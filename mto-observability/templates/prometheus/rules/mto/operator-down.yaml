@@ -22,15 +22,20 @@ spec:
     - name: mto.{{ $name }}.down
       rules:
         - alert: MTO{{ $op.alertName }}Down
+          # The changes() half catches a crash loop: a container that serves
+          # metrics for a scrape or two between crashes resets the `for` of
+          # up == 0 each time, but its process start time keeps changing.
           expr: |
-            up{job="{{ $op.job }}"} == 0 or absent(up{job="{{ $op.job }}"})
+            up{job="{{ $op.job }}"} == 0
+              or absent(up{job="{{ $op.job }}"})
+              or changes(process_start_time_seconds{job="{{ $op.job }}"}[30m]) > 2
           for: {{ $r.for }}
           labels:
             severity: {{ $op.downSeverity }}
             rulesgroup: mto
           annotations:
-            summary: "{{ $name }} is down or not being scraped"
-            description: "No metrics from job {{ $op.job }} (pod {{`{{ $labels.pod }}`}}, controller {{`{{ $labels.control_plane }}`}}) for {{ $r.for }}: the pod is down, crash-looping, or the scrape is broken. Its controllers are not reconciling{{ if $op.webhook }}, and while its Fail-policy admission webhooks are unreachable the writes they guard are rejected cluster-wide{{ end }}. Check the pods in the operator namespace and the PodMonitor's target status."
+            summary: "{{ $name }} is down, crash-looping or not being scraped"
+            description: "Job {{ $op.job }} (pod {{`{{ $labels.pod }}`}}, controller {{`{{ $labels.control_plane }}`}}) has been unreachable, missing from the scrape, or restarting (more than 2 restarts in 30m) for {{ $r.for }}: the pod is down, crash-looping, or the scrape is broken. Its controllers are not reconciling{{ if $op.webhook }}, and while its Fail-policy admission webhooks are unreachable the writes they guard are rejected cluster-wide{{ end }}. Check the pods in the operator namespace and the ServiceMonitor's target status."
 {{- end }}
 {{- end }}
 {{- end }}
