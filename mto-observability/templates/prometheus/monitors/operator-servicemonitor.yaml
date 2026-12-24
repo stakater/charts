@@ -6,9 +6,10 @@
 {{- range $c := $op.components }}
 ---
 # Headless scrape Service for the {{ $name }} {{ $c.name }} deployment. The
-# upstream pods declare no container ports (so a PodMonitor targetPort silently
-# matches nothing) and share no common label - the chart's own Service with an
-# explicit targetPort is the only deterministic scrape surface.
+# pods share no common label, and released operator images do not declare the
+# metrics port (so a PodMonitor targetPort silently matches nothing) - the
+# chart's own Service with an explicit targetPort is the only deterministic
+# scrape surface, with or without the declared port.
 apiVersion: v1
 kind: Service
 metadata:
