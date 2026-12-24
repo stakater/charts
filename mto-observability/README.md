@@ -23,7 +23,7 @@ HibernationOperator / TemplateOperator):
 
 | Alert | Severity | Fires when |
 | --- | --- | --- |
-| `MTO<Op>Down` | critical | `up == 0` or the job is absent for 5m (needs `prometheus.monitors.serviceMonitors.enabled`) |
+| `MTO<Op>Down` | critical | `up == 0`, the job is absent, or a pod restarted more than twice in 30m, for 5m (needs `prometheus.monitors.serviceMonitors.enabled`) |
 | `MTO<Op>ReconcileErrors` | warning | a controller's reconcile error ratio > 10% over 15m |
 | `MTO<Op>WorkqueueBacklog` | warning | a workqueue holds > 50 items for 15m |
 | `MTO<Op>WebhookErrors` | warning | an admission webhook returns 5xx for 10m |
@@ -37,13 +37,15 @@ them); the full spec and failure-shape matrix live in
 
 | Alert | Severity | Fires when |
 | --- | --- | --- |
-| `MTOCostDataStale` | critical | no successful collection for `staleAfterSeconds` (default 2h) — the headline alert |
-| `MTOCostJobNeverSucceeded` | critical | a CostJob exists but has never succeeded (30m grace) |
+| `MTOCostDataStale` | critical | no successful collection for `intervals` (default 2) of the CostJob's own interval, for 10m — the headline alert |
+| `MTOCostJobNeverSucceeded` | critical | a CostJob has existed for one interval plus `graceSeconds` (default 30m) and never succeeded |
 | `MTOCostJobFailing` | warning | last execution ended `Failed`/`Error` for 10m |
 | `MTOFinopsMetricsAbsent` | warning | no `finops_costjob` series scraped at all — the watchdog |
 
 Thresholds are placeholders until a live baseline; every one is a value under
-`prometheus.rules.mto.*` / `prometheus.rules.finops.*`. Monitors default **off**;
+`prometheus.rules.mto.*` / `prometheus.rules.finops.*`. The finops rules group by the
+CostJob (`costjob`, `costjob_namespace`, `type`) and bridge the gap after an operator
+restart, so a restart neither resolves nor restarts them. Monitors default **off**;
 enabling them creates one headless Service per controller deployment, one
 ServiceMonitor per operator, and the scraper ServiceAccount/token bound to a
 `GET /metrics` ClusterRole (the upstream pods declare no container ports and share
@@ -83,8 +85,15 @@ unwanted.
 - OpenShift with **user-workload monitoring** enabled
 - **grafana-operator** (dashboards as `GrafanaDashboard` CRs)
 - MTO ≥ 1.10 with its metrics endpoint enabled (`--metrics-bind-address`, on by
-  default in OperatorHub installs) — the endpoint is authenticated HTTPS, so the
-  scraper must hold a token bound to MTO's `metrics-reader` ClusterRole
+  default in OperatorHub installs). The scraper authenticates with a token bound to a
+  `GET /metrics` ClusterRole (the chart creates it).
+- Operator builds that serve metrics as the defaults expect: every operator on https
+  (tenant-operator and hibernation-operator serve it once they honor
+  `--metrics-secure`; set `scheme: http` for older builds), template-operator-v2 with
+  `--metrics-bind-address` in its shipped deployment, and hibernation-operator with
+  metrics on its webhook deployment (remove that component for older builds).
+- finops-operator with the CostJob state gauges, `finops_costjob_interval_seconds`
+  included, for Tier 1.
 
 ## Development
 

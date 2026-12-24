@@ -20,13 +20,19 @@ spec:
     - name: mto.finops.cost-data-stale
       rules:
         - alert: MTOCostDataStale
+          # Grouped by the CostJob, so the series of a new operator pod (new pod
+          # and instance labels) continue the same alert. last_over_time carries
+          # the series across the gap after an operator restart, before the new
+          # pod publishes them again; without it the gap would reset `for`.
           expr: |
-            time() - finops_costjob_last_successful_execution_timestamp_seconds{job="{{ $op.job }}"} > {{ $r.staleAfterSeconds }}
+            time() - max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_last_successful_execution_timestamp_seconds{job="{{ $op.job }}"}[10m]))
+              > on (costjob, costjob_namespace, type)
+            {{ $r.intervals }} * max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds{job="{{ $op.job }}"}[10m]))
           for: {{ $r.for }}
           labels:
             severity: {{ $r.severity }}
             rulesgroup: mto
           annotations:
             summary: "Cost data from CostJob {{`{{ $labels.costjob }}`}} is stale"
-            description: "CostJob {{`{{ $labels.costjob }}`}} ({{`{{ $labels.type }}`}}, namespace {{`{{ $labels.namespace }}`}}) has had no successful collection for over {{ $r.staleAfterSeconds }}s. Every way this happens — CronJob suspended, unpullable image, quota blocking the pod, loader crash, OpenCost or PostgreSQL down — looks identical: cost data has silently stopped and billing/showback is running on stale numbers. Check the CronJob and its latest Job's pods in the operator namespace; the CostJob's executionHistory carries any error."
+            description: "CostJob {{`{{ $labels.costjob }}`}} ({{`{{ $labels.type }}`}}, namespace {{`{{ $labels.costjob_namespace }}`}}) last collected successfully {{`{{ $value | humanizeDuration }}`}} ago, more than {{ $r.intervals }} of its intervals. Every way this happens — CronJob suspended, unpullable image, quota blocking the pod, loader crash, OpenCost or PostgreSQL down — looks identical: cost data has silently stopped and billing/showback is running on stale numbers. Check the CronJob and its latest Job's pods in the operator namespace; the CostJob's executionHistory carries any error."
 {{- end }}

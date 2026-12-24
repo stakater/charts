@@ -36,8 +36,10 @@ the pipeline those rules run in. Reports are committed per run to
 
 ## Lab facts the scripts encode (capture findings)
 
-- tenant + hibernation serve plain-http metrics here (cert-less kustomize
-  layout) — `values-e2e.yaml` sets their `scheme`
+- tenant + hibernation builds that derive https from a metrics cert dir serve
+  plain http (no shipped manifest sets one); builds that honor `--metrics-secure`
+  serve https like the others. `values-e2e.yaml` keeps the chart's https default:
+  add `scheme: http` for those two operators when the lab runs older builds
 - tenant-operator needs `PLATFORM_TYPE=Kubernetes` off OpenShift, the
   `tenant-operator-postgresql` secret, and a cluster `owner` CRB
 - finops needs `OPERATOR_IMAGE` set or CostJob CronJobs render an unrunnable

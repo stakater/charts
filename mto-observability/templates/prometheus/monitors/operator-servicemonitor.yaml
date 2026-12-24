@@ -58,6 +58,12 @@ spec:
           name: {{ include "mto-observability.fullname" $ }}-metrics-reader-token
           key: token
       relabelings:
+        {{- range $label, $regex := $op.excludePods }}
+        # A component selector also matches pods of another operator.
+        - action: drop
+          sourceLabels: [__meta_kubernetes_pod_label_{{ regexReplaceAll "[^a-zA-Z0-9_]" $label "_" }}]
+          regex: {{ $regex | quote }}
+        {{- end }}
         # Pin the series identity every rule and panel references.
         - action: replace
           targetLabel: job

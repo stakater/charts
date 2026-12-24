@@ -65,7 +65,12 @@ per story; killing a weak Draft here is the method working.
    PLAIN HTTP** (`Serving metrics server {"secure": false}`) — every tenant-operator
    deployment and the hibernation manager did **[captured]**. The chart's monitors
    therefore take a per-operator `scheme` value; which scheme a real install uses is
-   the main question for the OpenShift comparison capture. Also **[captured]**: macOS
+   the main question for the OpenShift comparison capture. *Update (source read,
+   2026-12-24):* tenant-operator and hibernation-operator derived https from a
+   metrics cert dir that no shipped manifest, the OLM bundle included, sets, so they
+   served plain http everywhere; builds that honor `--metrics-secure` serve https
+   with a self-signed certificate, like finops and template-v2. The chart defaults to
+   https for all four. Also **[captured]**: macOS
    curl (LibreSSL) cannot even handshake the https variants — capture runs from an
    in-cluster pod (`tests/capture.sh`).
 3. **Only three metrics Services exist** **[bundle]**: `…-tenant-metrics-service`,

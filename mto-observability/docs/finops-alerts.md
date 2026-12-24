@@ -16,14 +16,27 @@ into the CostJob CR status, so a CronJob that never runs leaves the status **sta
 failed** — every Tier 1 alert fires on that staleness. Both job types are covered
 (`ResourceCostCollection`, `SubscriptionChargeCollection`).
 
+Every series carries the CostJob's identity: `costjob`, `costjob_namespace` and `type`
+(the scrape sets `namespace` to the operator's namespace, so the CostJob's is
+`costjob_namespace`). The rules group by that identity and drop the target labels
+(`pod`, `instance`), which change when the operator restarts. After a restart the
+series are missing until the new pod reconciles each CostJob; the rules read the last
+value of the past 10 minutes for that gap, so a restart neither resolves an alert nor
+resets its `for:`. The cost of the bridge: for 10 minutes after a CostJob is deleted,
+an alert for it can stay up or start firing. The full expressions are in
+`templates/prometheus/rules/finops/`.
+
 ### `MTOCostDataStale` — critical
 
 ```promql
-time() - finops_costjob_last_successful_execution_timestamp_seconds
-  > 2 * <costjob interval>     # threshold per CostJob from chart values
+time() - max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_last_successful_execution_timestamp_seconds[10m]))
+  > on (costjob, costjob_namespace, type)
+2 * max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds[10m]))
 ```
 
-The headline alert: no successful cost collection for twice the job's interval.
+The headline alert: no successful cost collection for twice the job's own interval
+(`intervals`, default 2; `for: 10m`, because the success time is the start of a run and
+a slow run can briefly pass two short intervals).
 Catches every silent failure shape — CronJob suspended, unpullable image, quota
 blocking the pod, loader crash-looping, OpenCost or PostgreSQL down. All of them look
 identical from here: data stops, the timestamp freezes, this pages.
@@ -31,13 +44,18 @@ identical from here: data stops, the timestamp freezes, this pages.
 ### `MTOCostJobNeverSucceeded` — critical
 
 ```promql
-max by (costjob, namespace, type) (finops_costjob_last_execution_status)
-  unless on (costjob, namespace, type)
-    finops_costjob_last_successful_execution_timestamp_seconds
+count_over_time((max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status))[26h:5m]) * 300
+  > on (costjob, costjob_namespace, type)
+max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds[10m])) + 1800
+  unless on (costjob, costjob_namespace, type)
+last_over_time(finops_costjob_last_successful_execution_timestamp_seconds[10m])
 ```
 
 The CostJob exists (its status series are published) but has never once succeeded, for
-longer than ~2× its interval. Catches the day-one failure `MTOCostDataStale` cannot
+longer than one interval plus a grace (`graceSeconds`, default 1800): a new CostJob
+first runs within one interval, up to 24h for a daily one. The left side is the
+CostJob's age, counted in 5-minute samples instead of a `for:`, which an operator
+restart would reset. Catches the day-one failure `MTOCostDataStale` cannot
 see: a new or re-created CostJob that never worked, so there is no last-success
 timestamp to age. The one-hot status gauge is deliberately published all-zero for a
 never-executed job to make this expressible.
@@ -45,10 +63,16 @@ never-executed job to make this expressible.
 ### `MTOCostJobFailing` — warning, escalating critical
 
 ```promql
-finops_costjob_last_execution_status{status=~"Failed|Error"} == 1
+(
+  max by (costjob, costjob_namespace, type, status) (finops_costjob_last_execution_status{status=~"Failed|Error"})
+  or
+  max by (costjob, costjob_namespace, type, status) (last_over_time(finops_costjob_last_execution_status{status=~"Failed|Error"}[10m]))
+    unless on (costjob, costjob_namespace, type) finops_costjob_last_execution_status
+) == 1
 ```
 
-The job runs but its last execution failed; warning after one missed interval.
+The job runs but its last execution failed; warning after `for: 10m`. The `or` branch
+reads the last value only while the CostJob has no current series (the restart gap).
 Separates "runs but fails" (look at OpenCost, PostgreSQL, credentials) from "never
 runs" (look at the CronJob, schedule, quota) — the fix differs, so the alert does too.
 
@@ -71,7 +95,8 @@ CronJobs rot.
 
 ### `MTOFinopsOperatorDown` — critical
 
-`up{job=<finops monitor>} == 0 or absent(...)` for 5m. Both finops webhooks (Offering,
+`up{job=<finops monitor>} == 0 or absent(...)`, or more than 2 process restarts in
+30m (a crash loop that a short `up == 1` keeps resetting), for 5m. Both finops webhooks (Offering,
 Subscription) are `failurePolicy: Fail`: operator down means every Offering/Subscription
 write in the cluster is rejected — and nobody is updating CostJob CronJobs or status.
 
@@ -132,8 +157,8 @@ Three structural differences on top of the matrix:
 
 - **Thresholds.** Staleness is only meaningful against *each CostJob's own interval*
   (1m–24h, per CR spec). A KSM rule cannot know the interval, so it hardcodes one
-  number for the whole cluster; the gauge alerts take the threshold per CostJob from
-  chart values, next to the truth.
+  number for the whole cluster; the gauge alerts read each CostJob's interval from
+  `finops_costjob_interval_seconds`, next to the truth.
 - **Where it can run.** `kube_job`/`kube_cronjob` live in **platform** monitoring: on
   OpenShift, user-workload alert rules cannot reference them. The KSM rule set
   therefore works only on fleets where we control the platform stack. MTO is a

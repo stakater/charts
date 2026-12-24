@@ -3,7 +3,8 @@
 {{- if and ($r) ($r.enabled) ($op) ($op.enabled) }}
 # The day-one failure MTOCostDataStale cannot see: a CostJob with no success
 # timestamp to age. The one-hot status gauge is published all-zero for a
-# never-executed job precisely so this is expressible.
+# never-executed job precisely so this is expressible. A new CostJob first runs
+# within one interval (up to 24h), so the grace counts from there.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -20,15 +21,22 @@ spec:
     - name: mto.finops.cost-job-never-succeeded
       rules:
         - alert: MTOCostJobNeverSucceeded
+          # The left side is the CostJob's age: its status series sampled every
+          # 5m over the last 26h, 300s per sample. It counts samples instead of
+          # using `for`, and groups by the CostJob, so an operator restart (a gap,
+          # then new pod and instance labels) neither resets nor restarts it.
+          # last_over_time on the right keeps a CostJob that has succeeded out of
+          # the alert during that gap.
           expr: |
-            max by (costjob, namespace, type) (finops_costjob_last_execution_status{job="{{ $op.job }}"}) >= 0
-              unless on (costjob, namespace, type)
-                finops_costjob_last_successful_execution_timestamp_seconds{job="{{ $op.job }}"}
-          for: {{ $r.for }}
+            count_over_time((max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status{job="{{ $op.job }}"}))[26h:5m]) * 300
+              > on (costjob, costjob_namespace, type)
+            max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds{job="{{ $op.job }}"}[10m])) + {{ $r.graceSeconds }}
+              unless on (costjob, costjob_namespace, type)
+            last_over_time(finops_costjob_last_successful_execution_timestamp_seconds{job="{{ $op.job }}"}[10m])
           labels:
             severity: {{ $r.severity }}
             rulesgroup: mto
           annotations:
             summary: "CostJob {{`{{ $labels.costjob }}`}} has never succeeded"
-            description: "CostJob {{`{{ $labels.costjob }}`}} ({{`{{ $labels.type }}`}}, namespace {{`{{ $labels.namespace }}`}}) exists but has never completed a successful collection ({{ $r.for }} grace). Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
+            description: "CostJob {{`{{ $labels.costjob }}`}} ({{`{{ $labels.type }}`}}, namespace {{`{{ $labels.costjob_namespace }}`}}) has existed for about {{`{{ $value | humanizeDuration }}`}}, more than one interval plus {{ $r.graceSeconds }}s, and has never completed a successful collection. Either its CronJob never ran — schedule, suspension, quota, or an unresolvable image such as an unset OPERATOR_IMAGE rendering a placeholder — or every run failed. No cost data has ever landed for it."
 {{- end }}

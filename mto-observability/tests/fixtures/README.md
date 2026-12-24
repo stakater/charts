@@ -8,9 +8,24 @@ mechanics: `../capture.sh` — in-cluster curl pod, temporary SA bound to a
 | fixture | component | source build |
 | --- | --- | --- |
 | `tenant/namespace/quota-intconfig/pilot/webhook/db-controller/extensions-argocd-metrics.txt` | tenant-operator, all 7 deployments (kustomize `config/default`, `PLATFORM_TYPE=Kubernetes`) | main @ `9a36e81d` (v1.10.x line) |
-| `finops-operator-metrics.txt` | finops-operator manager | **PR #107 branch** `sa-9738-costjob-state-gauges` (the CostJob gauges, pre-release) |
-| `hibernation-operator-metrics.txt` | hibernation-operator manager | **PR #117 branch** `sa-9739-supervisor-state-gauges` (pre-release) |
-| `template-operator-metrics.txt` | template-operator-v2 manager | **PR #93 branch** `sa-9740-instance-state-gauges` (pre-release) |
+| `finops-operator-metrics.txt` | finops-operator manager | branch build of the CostJob state gauges (pre-release) |
+| `hibernation-operator-metrics.txt` | hibernation-operator manager | branch build of the supervisor state gauges (pre-release) |
+| `template-operator-metrics.txt` | template-operator-v2 manager | branch build of the TemplateInstance state gauges (pre-release) |
+
+**Labels renamed after the capture.** Before the three gauge changes merged, each
+renamed the object's namespace label, because the scrape sets `namespace` to the
+operator's namespace. The fixtures keep the labels as captured; the rules, the
+dashboard and `tests/unit/` use the merged names, read from each operator's
+`docs/metrics.md` and `localmetrics` package on main:
+
+| family prefix | captured label | merged label |
+| --- | --- | --- |
+| `finops_costjob_*` | `namespace` | `costjob_namespace` |
+| `hibernation_supervisor_*` | `namespace` | `supervisor_namespace` |
+| `template_operator_instance_*` | `instance`, `namespace` | `templateinstance`, `templateinstance_namespace` |
+
+finops-operator also added `finops_costjob_interval_seconds` (every CostJob's
+schedule, in seconds) after this capture; it is in the documented allowlist.
 
 Cluster state at capture: one Tenant + Quota (admitted through the live webhook), two
 CostJobs at 1m interval — `daily-scraping-job` **Failed** (OpenCost absent: the

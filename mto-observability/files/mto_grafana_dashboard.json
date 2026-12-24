@@ -50,8 +50,8 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Age of last successful collection",
-      "description": "Per CostJob: time since cost data last landed. This is what MTOCostDataStale pages on (threshold 2h by default). A frozen age means the pipeline is silently dead, whatever the cause. Shows 'never' when no CostJob has ever succeeded (the MTOCostJobNeverSucceeded condition).",
+      "title": "Age of last successful collection, in CostJob intervals",
+      "description": "Per CostJob: time since cost data last landed, divided by the CostJob's own interval (1m to 24h). MTOCostDataStale pages above 2 by default. A growing value means the pipeline is silently dead, whatever the cause. Shows 'never' when no CostJob has ever succeeded (the MTOCostJobNeverSucceeded condition).",
       "datasource": {
         "type": "prometheus",
         "uid": "$datasource"
@@ -65,7 +65,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - finops_costjob_last_successful_execution_timestamp_seconds{job=\"__FINOPS_JOB__\"}",
+          "expr": "(time() - max by (costjob, costjob_namespace, type) (finops_costjob_last_successful_execution_timestamp_seconds{job=\"__FINOPS_JOB__\"})) / on (costjob, costjob_namespace, type) max by (costjob, costjob_namespace, type) (finops_costjob_interval_seconds{job=\"__FINOPS_JOB__\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
@@ -75,7 +75,8 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "none",
+          "decimals": 1,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -85,11 +86,11 @@
               },
               {
                 "color": "yellow",
-                "value": 3600
+                "value": 1
               },
               {
                 "color": "red",
-                "value": 7200
+                "value": 2
               }
             ]
           },
@@ -190,7 +191,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(max by (costjob, namespace, type) (finops_costjob_last_execution_status{job=\"__FINOPS_JOB__\"}) >= 0 unless on (costjob, namespace, type) finops_costjob_last_successful_execution_timestamp_seconds{job=\"__FINOPS_JOB__\"}) or vector(0)",
+          "expr": "count(max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status{job=\"__FINOPS_JOB__\"}) >= 0 unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds{job=\"__FINOPS_JOB__\"}) or vector(0)",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
@@ -298,7 +299,7 @@
         },
         {
           "refId": "B",
-          "expr": "kube_job_status_failed{job_name=~\".*scraping.*\"}",
+          "expr": "kube_job_status_failed{job_name=~\".*-cronjob-[0-9]+\"}",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
@@ -709,7 +710,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count by (kind, name, namespace, state) (multi_tenant_operator_reconcile_error{job=\"__TENANT_JOB__\"} > 0)",
+          "expr": "count by (kind, name, exported_namespace, state) (multi_tenant_operator_reconcile_error{job=\"__TENANT_JOB__\"} > 0)",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
@@ -923,12 +924,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (namespace) (multi_tenant_operator_resources_deployed_total{job=\"__TENANT_JOB__\"})",
+          "expr": "sum by (exported_namespace) (multi_tenant_operator_resources_deployed_total{job=\"__TENANT_JOB__\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "$datasource"
           },
-          "legendFormat": "{{namespace}}"
+          "legendFormat": "{{exported_namespace}}"
         }
       ],
       "fieldConfig": {

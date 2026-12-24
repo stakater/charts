@@ -43,11 +43,12 @@ grafana:
 # namespace (empty = the chart's namespace) and the scraper token Secret is
 # created alongside it.
 mto:
-  # CAPTURE FINDING (kind lab, 2026-11-26): without a metrics cert dir,
-  # controller-runtime serves the metrics endpoint as PLAIN HTTP ("secure:
-  # false") — the kustomize layout does this for every operator except where
-  # certs are mounted. The scheme is therefore per-install: keep https for
-  # OLM/cert layouts, set scheme: http where the capture says so.
+  # Scheme: every operator serves its metrics over https by default (with a
+  # self-signed certificate when none is mounted) once it honors
+  # --metrics-secure. tenant-operator and hibernation-operator builds from
+  # before that change serve plain http in every layout, OLM included, because
+  # they derive https from a metrics cert dir that no shipped manifest sets:
+  # set scheme: http for those builds.
   operators:
     tenant-operator:
       enabled: true
@@ -66,6 +67,13 @@ mto:
       webhook: true
       # Severity of the Down alert for this operator.
       downSeverity: critical
+      # Pods the monitor must not scrape although a component selector matches
+      # them: pod label -> regex of its values. The namespace controller's only
+      # label, control-plane: controller-manager, is also on the finops-operator
+      # and template-operator-v2 managers, which MTO deploys into its own
+      # namespace. Scraped on this port they would read as tenant-operator down.
+      excludePods:
+        app.kubernetes.io/name: finops-operator|template-operator-v2
       # One headless scrape Service per controller deployment: the pods share
       # no common label (Service selectors are equality-only) and declare no
       # container ports, which also rules PodMonitors out — targetPort-by-number
@@ -119,18 +127,26 @@ mto:
       # Down is critical: a dead controller silently stops acting on sleep/wake
       # schedules — a tenant not woken is a user-facing outage.
       downSeverity: critical
-      # CAPTURE FINDING: the webhook deployment serves NO metrics (no
-      # --metrics-bind-address) — scraping it would only create a dead target,
-      # so the chart covers the manager alone until upstream enables it.
+      # The admission webhooks run in the webhook deployment (the manager runs
+      # with ENABLE_WEBHOOKS=false), so the webhook alerts read its metrics.
+      # It serves them on :6443 from the hibernation-operator build that adds
+      # --metrics-bind-address to the webhook deployment; on older builds
+      # remove this component, or its target reads as down.
       components:
         - name: manager
           selector:
             control-plane: hibernation-controller-manager
+        - name: webhook
+          selector:
+            control-plane: hibernation-controller-manager-webhook
     template-operator:
       enabled: true
       namespace: ""
       job: mto-template-operator
       alertName: TemplateOperator
+      # Served only when the deployment passes --metrics-bind-address=:8443
+      # (the flag defaults to off); builds whose webhook patch drops that arg
+      # serve no metrics, and the Down alert fires.
       metricsPort: 8443
       scheme: https
       webhook: true
@@ -173,16 +189,21 @@ prometheus:
     finops:
       costDataStale:
         enabled: true
-        # Page when the last successful collection is older than this. Keep it
-        # at least 2x the largest CostJob interval on the cluster (placeholder
-        # until a live baseline; per-CostJob tuning is a gate decision).
-        staleAfterSeconds: 7200
-        for: 5m
+        # Page when the last successful collection is older than this many of
+        # the CostJob's own intervals (finops_costjob_interval_seconds, 1m to
+        # 24h per CostJob). Placeholder until a live baseline.
+        intervals: 2
+        # The success time is the start of a run, so a slow run on a short
+        # interval can push the age past the threshold for a while.
+        for: 10m
         severity: critical
       costJobNeverSucceeded:
         enabled: true
-        # Grace for a new CostJob's first runs before paging.
-        for: 30m
+        # Page when a CostJob has existed for one interval plus this grace
+        # without a successful collection: a new CostJob first runs within one
+        # interval. Keep it under 2h: the rule looks back 26h and the longest
+        # interval is 24h.
+        graceSeconds: 1800
         severity: critical
       costJobFailing:
         enabled: true
