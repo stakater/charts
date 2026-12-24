@@ -44,9 +44,9 @@ identical from here: data stops, the timestamp freezes, this pages.
 ### `MTOCostJobNeverSucceeded` — critical
 
 ```promql
-count_over_time((max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status)
-  unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds)[1d:5m]) * 300
-  > on (costjob, costjob_namespace, type)
+time() - min_over_time(timestamp(max by (costjob, costjob_namespace, type) (finops_costjob_last_execution_status)
+  unless on (costjob, costjob_namespace, type) finops_costjob_last_successful_execution_timestamp_seconds)[25h:5m])
+  >= on (costjob, costjob_namespace, type)
 time() % max by (costjob, costjob_namespace, type) (last_over_time(finops_costjob_interval_seconds[10m]))
   unless on (costjob, costjob_namespace, type)
 last_over_time(finops_costjob_last_successful_execution_timestamp_seconds[10m])
@@ -58,14 +58,17 @@ and it has never once succeeded, `graceSeconds` (default 1800) after that run. f
 renders clock-aligned CronJob schedules (`*/5 * * * *`, `0 */6 * * *`, `0 0 * * *`),
 so `time() % interval` is the time since the last scheduled run. This assumes the
 schedules run in UTC, the time zone of kube-controller-manager on OpenShift. The left
-side is how long the CostJob has existed without a success timestamp, counted in
-5-minute samples over one day. It is larger than the time since the last run exactly
-when the CostJob existed at that run. One day covers the longest interval (24h), so the
-rule works with the 24h retention of user-workload monitoring. A CostJob deleted and
-recreated under the same name counts from its recreation, because the old one had a
-success. The expression bridges a gap of up to 10m, so an operator restart does not
-reset `for:`. Catches the day-one failure `MTOCostDataStale` cannot see: a new
-or re-created CostJob that never worked, so there is no last-success timestamp to age.
+side is the time since the CostJob was first seen without a success timestamp, at
+5-minute steps over 25h. It is at least the time since the last run exactly when the
+CostJob existed at that run. Only the first step counts, so a gap in the series does
+not shorten it, and the rule works with the 24h retention of user-workload monitoring.
+A CostJob deleted and recreated under the same name counts from its recreation only if
+the old one had a success timestamp for all of the past 25h. Otherwise it keeps the old
+one's age, and it can page up to one interval before its own first run (see the
+README's Known limits). The expression bridges a gap of up to 10m, so an operator
+restart neither resolves the alert nor resets `for:`. Catches the day-one failure
+`MTOCostDataStale` cannot see: a new or re-created CostJob that never worked, so there
+is no last-success timestamp to age.
 The one-hot status gauge is deliberately published all-zero for a never-executed job to
 make this expressible.
 
