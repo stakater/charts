@@ -4,14 +4,15 @@ Observability for the **Multi Tenant Operator (MTO)**: Prometheus monitors +
 `PrometheusRule` alerts + a Grafana dashboard, integrated with OpenShift
 user-workload monitoring (UWM) and the grafana-operator.
 
-> **Status: 🔨 built, unreleased.** The chart ships headless scrape Services +
+> **Status: 🔨 built.** The chart ships headless scrape Services +
 > ServiceMonitors + scraper RBAC for all four MTO operators, both alert tiers and
 > the suite dashboard below,
-> all behind a green [`tests/validate.sh`](tests/validate.sh). **Release stays gated**
-> on (1) a live metrics capture re-verifying the scrape surface
+> all behind a green [`tests/validate.sh`](tests/validate.sh). Like every chart in
+> this repo, it is published when it merges. Still open: (1) a live metrics capture
+> on OpenShift re-verifying the scrape surface
 > ([`tests/METRICS-CAPTURE.md`](tests/METRICS-CAPTURE.md)) and (2) the remaining
 > roadmap decisions. Tier 1 (finops cost-pipeline alerts,
-> [`docs/finops-alerts.md`](docs/finops-alerts.md)) additionally waits on operator
+> [`docs/finops-alerts.md`](docs/finops-alerts.md)) also needs operator
 > releases carrying the state gauges. Scope is the **MTO suite of four operators** —
 > tenant-operator, finops-operator (priority: silent cost-collection failure),
 > hibernation-operator, template-operator-v2. MTO Console/Gateway are out of scope.
@@ -95,13 +96,41 @@ unwanted.
 - MTO ≥ 1.10 with its metrics endpoint enabled (`--metrics-bind-address`, on by
   default in OperatorHub installs). The scraper authenticates with a token bound to a
   `GET /metrics` ClusterRole (the chart creates it).
-- Operator builds that serve metrics as the defaults expect: every operator on https
-  (tenant-operator and hibernation-operator serve it once they honor
-  `--metrics-secure`; set `scheme: http` for older builds), template-operator-v2 with
-  `--metrics-bind-address` in its shipped deployment, and hibernation-operator with
-  metrics on its webhook deployment (remove that component for older builds).
+- Operator builds that serve metrics as the defaults expect: every operator on https,
+  template-operator-v2 with `--metrics-bind-address` in its shipped deployment, and
+  hibernation-operator with metrics on its webhook deployment. For MTO releases from
+  before these changes, see
+  [MTO releases that serve plain http](#mto-releases-that-serve-plain-http).
 - finops-operator with the CostJob state gauges, `finops_costjob_interval_seconds`
   included, for Tier 1.
+- kube-controller-manager in UTC, the OpenShift default: `MTOCostJobNeverSucceeded`
+  reads the CostJob CronJob schedules as UTC.
+
+## MTO releases that serve plain http
+
+The defaults expect tenant-operator and hibernation-operator builds that honor
+`--metrics-secure`, and a hibernation-operator webhook deployment that serves metrics.
+Releases up to tenant-operator 1.11.2 and hibernation-operator 0.1.104 do neither: both
+operators serve plain http, and the hibernation webhook deployment serves no metrics.
+With the defaults, their targets fail the TLS handshake (`server gave HTTP response to
+HTTPS client`), the webhook target is refused, and `MTOTenantOperatorDown` and
+`MTOHibernationOperatorDown` fire. On such a release, override both operators:
+
+```yaml
+mto:
+  operators:
+    tenant-operator:
+      scheme: http
+    hibernation-operator:
+      scheme: http
+      webhook: false     # no webhook target, so no webhook alerts
+      components:        # a list: restate it without the webhook entry
+        - name: manager
+          selector:
+            control-plane: hibernation-controller-manager
+```
+
+Remove the override when you upgrade to a release that serves https.
 
 ## Development
 

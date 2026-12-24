@@ -45,10 +45,14 @@ grafana:
 mto:
   # Scheme: every operator serves its metrics over https by default (with a
   # self-signed certificate when none is mounted) once it honors
-  # --metrics-secure. tenant-operator and hibernation-operator builds from
-  # before that change serve plain http in every layout, OLM included, because
-  # they derive https from a metrics cert dir that no shipped manifest sets:
-  # set scheme: http for those builds.
+  # --metrics-secure. Releases up to tenant-operator 1.11.2 and
+  # hibernation-operator 0.1.104 do not: they derive https from a metrics cert
+  # dir that no shipped manifest sets, so they serve plain http in every
+  # layout, OLM included, and the hibernation webhook deployment serves no
+  # metrics. On those releases, override (the README shows the values):
+  #   tenant-operator:      scheme: http
+  #   hibernation-operator: scheme: http, webhook: false, and components with
+  #                         the manager entry only
   operators:
     tenant-operator:
       enabled: true
@@ -137,8 +141,9 @@ mto:
       # The admission webhooks run in the webhook deployment (the manager runs
       # with ENABLE_WEBHOOKS=false), so the webhook alerts read its metrics.
       # It serves them on :6443 from the hibernation-operator build that adds
-      # --metrics-bind-address to the webhook deployment; on older builds
-      # remove this component, or its target reads as down.
+      # --metrics-bind-address to the webhook deployment. On 0.1.104 and
+      # earlier, list the manager component only and set webhook: false, or
+      # the webhook target reads as down.
       components:
         - name: manager
           selector:
