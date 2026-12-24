@@ -51,7 +51,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Namespace the monitoring objects are created in. Must match the namespace MetalLB
+Namespace the monitoring objects are created in. Must match the namespace MTO
 runs in (multi-tenant-operator on OperatorHub installs), so UWM resolves the scrape targets.
 */}}
 {{- define "mto-observability.namespace" -}}

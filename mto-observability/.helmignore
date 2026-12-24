@@ -24,3 +24,5 @@
 # Docs/screenshots (not part of the packaged chart)
 docs/
 *.png
+# Test harness: not part of the published chart
+tests/
