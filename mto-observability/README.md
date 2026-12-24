@@ -66,10 +66,9 @@ missing optional CRDs there), and three alerts genuinely firing on real failures
 One `GrafanaDashboard` CR, **MTO / Suite Overview** (folder from `grafana.folder`),
 six sections: finops cost-pipeline freshness front and center (success age, failing /
 never-succeeded counts, one-hot status, platform CronJob view), suite health
-(up/leaders/certwatcher), reconciliation (rates, error ratio, workqueue, errored
-resources, slowest reconciles), admission webhooks (p99, codes), tenancy state
-(deployed resources, supervisor states and next transitions, TemplateInstance
-phases/out-of-sync), and process/API saturation. Job labels are substituted from
+(up/leaders/certwatcher), reconciliation (rates, error ratio, workqueue, slowest
+reconciles), admission webhooks (p99, codes), tenancy state (supervisor states and
+next transitions, TemplateInstance phases/out-of-sync), and process/API saturation. Job labels are substituted from
 `mto.operators.*.job`; gate on `grafana.dashboard.enabled`.
 
 ## Running only part of the suite
