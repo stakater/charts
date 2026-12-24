@@ -4,7 +4,8 @@
 # Run from anywhere:  ./tests/validate.sh
 #
 # Layers (each fails the script on error):
-#   1. helm lint + template render (defaults AND everything enabled)
+#   1. helm lint + template render (defaults AND everything enabled), and the
+#      job that scrapes each pod in MTO's namespace
 #   2. promtool check rules     — PromQL parses, rule structure valid
 #   3. promtool test rules      — rule LOGIC fires as intended on synthetic series
 #   4. metric gate              — every referenced metric is captured in fixtures or
@@ -52,6 +53,9 @@ helm template mto-observability "$CHART" -f "${CHART}/docs/examples/values-finop
 
 step "1. helm template (everything enabled)"
 helm template mto-observability "$CHART" "${ALL_FLAGS[@]}" > "${RENDER_DIR}/all.yaml" && green "renders"
+
+step "1. scrape targets (each pod in MTO's namespace scraped as its own operator)"
+python3 "${T}/check_scrape_targets.py" "${RENDER_DIR}/all.yaml" "${T}/scrape-targets.yaml"
 
 step "2/3. merge rendered PrometheusRules for promtool"
 python3 - "${RENDER_DIR}/all.yaml" "${RENDER_DIR}/rules.yaml" <<'PY'
