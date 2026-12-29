@@ -1,0 +1,35 @@
+{{- $r := .Values.prometheus.rules.frontProxy.authFailures }}
+{{- if and ($r) ($r.enabled) }}
+{{- /* Edge authentication failures = 401s at the front-proxy. Built on
+       proxy_request_duration_seconds_count{code}, which the front-proxy exposes
+       [captured]; authentication_attempts is NOT in the front-proxy capture (only the
+       shard's), so an expr on it would never fire. 403 is excluded on purpose: RBAC
+       denials are authorization, and the edge carries a standing 403 volume (fixture:
+       1587 x 403 vs 1 x 401). The threshold is a placeholder — calibrate against the
+       dashboard's edge "requests by code" panel. */}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "kcp-observability.fullname" . }}-front-proxy-auth-failures
+  namespace: {{ include "kcp-observability.namespace" . }}
+  labels:
+    role: alert-rules
+    {{- include "kcp-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: kcp.front_proxy
+      rules:
+        - alert: KcpFrontProxyAuthFailures
+          expr: |
+            sum(rate(proxy_request_duration_seconds_count{job=~"{{ .Values.kcp.frontProxy.job }}", code="401"}[5m])) > {{ $r.threshold }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: kcp
+          annotations:
+            summary: 'kcp front-proxy is rejecting {{`{{ printf "%.2f" $value }}`}} requests/s as unauthenticated (401)'
+            description: "Clients are failing authentication at the kcp edge: an expired or rotated client certificate, a revoked token, or a broken OIDC issuer. A client with a stale credential (an api-syncagent, a tenant pipeline) retries continuously. Find it in the front-proxy logs."
+{{- end }}

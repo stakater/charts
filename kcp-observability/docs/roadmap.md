@@ -70,7 +70,9 @@ The front-proxy is the single endpoint every client hits. If it's down or slow, 
   proxy-specific family (the front-proxy does **not** expose `apiserver_request_total`)
 - **SLI:** `code=~"5.."` / total at the edge
 - **SLO:** < 0.5% 5xx over 5m  | **SLA:** ✅ candidate
-- **Alert:** `KcpFrontProxyErrorRateHigh` (warning), `…Critical`
+- **Alert:** `KcpFrontProxyErrorRateHigh` (warning), `…Critical`; `KcpFrontProxyAuthFailures`
+  (edge 401 rate over a placeholder threshold → warning — failed authentication never shows
+  up as 5xx)
 - **Dashboard:** edge request rate by code class
 
 ## Story 1.3 — Is the edge fast?
@@ -312,9 +314,14 @@ Surface is thin but real: **[captured]** `rest_client_requests_total{code,method
 
 - **Metric(s):** `up{job=<syncagent>}` **[captured surface]**,
   `leader_election_master_status` **[captured]**, `rest_client_requests_total{code}` **[captured]**
-- **SLI:** per service: an agent up and leading; client 5xx/401/403 ratio
+- **SLI:** per service: an agent up and leading; client 5xx ratio; no 401/403; no sustained
+  reconcile errors
 - **Alert:** `KcpSyncAgentDown` (no leader for a service → critical);
-  `KcpSyncAgentClientErrors` (warning)
+  `KcpSyncAgentClientErrors` (5xx/transport → warning); `KcpSyncAgentUnauthorized` (any
+  sustained 401/403 → critical — an agent holding an expired client certificate stays up and
+  leading, so neither of the first two can see it; found live on eu-1);
+  `KcpSyncAgentReconcileErrors` (`controller_runtime_reconcile_errors_total` **[captured,
+  leader only]** → warning)
 - **Dashboard:** per-service agent matrix (up / leader / client errors / restarts)
 
 ---

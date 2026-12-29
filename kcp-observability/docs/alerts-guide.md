@@ -1,4 +1,4 @@
-# Alerts guide — why each of the 29 alerts exists
+# Alerts guide — why each of the 32 alerts exists
 
 The companion to [`dashboard-guide.md`](dashboard-guide.md): for every alert this chart
 ships — why it exists, what value it offers, and **what we would miss if it didn't exist**.
@@ -29,7 +29,18 @@ alerts.
 | --- | --- | --- | --- | --- |
 | `KcpFrontProxyDown` | critical / 2m | `up{job=frontproxy} == 0` | When the front-proxy is down, *every tenant loses every workspace at once* — the maximum-severity event the platform has. The most aggressive setting in the chart: there is no tolerable duration. | A total outage, discovered by customer tickets instead of a page. Shard and etcd can be perfectly healthy while the door is closed. |
 | `KcpFrontProxyErrorRateHigh` | warning / 10m / 0.5% | Edge 5xx ratio (`kcp:front_proxy_error_ratio:rate5m`) over budget | A climbing edge 5xx rate is the earliest *customer-visible* sign anything behind the proxy broke — it aggregates every backend failure into the one number tenants experience. | Partial degradations (one shard erroring, an auth regression) staying invisible until a component alert trips — customers notice first. |
+| `KcpFrontProxyAuthFailures` | warning / 15m / > 1 req/s | Edge **401s** (`proxy_request_duration_seconds_count{code="401"}`) above the threshold | Failed *authentication* at the edge: an expired or rotated client certificate still held by a client, a revoked token, a broken OIDC issuer. A client with a stale credential retries forever and every request is refused — the edge 5xx ratio never moves. 403 (authorization) is deliberately excluded: RBAC denials are a standing, normal edge volume (the capture holds 1587 × 403 against 1 × 401). | Credential rot across clients — the platform-wide counterpart of `KcpSyncAgentUnauthorized` — discovered only when someone notices their syncing or pipelines stopped. |
 | `KcpFrontProxyLatencyHigh` | warning / 30m / >5% slow | `kcp:front_proxy_slow_ratio:rate5m` — share of **non-watch** edge requests slower than the 1s budget | Slow is the new down — a hanging `kubectl` is a support ticket even when nothing has "failed"; no error-based alert can ever fire for it. | The platform degrading to unusable-but-technically-up with zero pages. The only latency promise the customer contract has. |
+
+**`KcpFrontProxyAuthFailures` — verify on a live cluster before relying on it.** The
+threshold (1 req/s of 401s) is a placeholder: read the standing 401 rate off the
+dashboard's *Edge request rate by code* panel on each cluster and set
+`prometheus.rules.frontProxy.authFailures.threshold` above it. The rule is built on the
+edge request counter rather than `authentication_attempts{result!="success"}` because the
+front-proxy capture has no `authentication_attempts` family (only the shard's does, and it
+shows `result="success"` only) — confirm with
+`./tests/thanos-query.sh 'sum by (job, result) (authentication_attempts)'`; if a later kcp
+release exposes it at the edge with a failure `result` value, that is a finer signal.
 
 ### Why this alert is a ratio and not a p95 in seconds
 
@@ -304,7 +315,9 @@ replica's near-empty queues hold the min down.
 | Alert | Severity / for / threshold | Fires when | Why it exists — the value | Without it, we'd miss |
 | --- | --- | --- | --- | --- |
 | `KcpSyncAgentDown` | critical / 5m | Agent target down **or** a service has no leading agent (`leader_election_master_status` max = 0 per service) | A dead or leaderless agent means that service's tenant claims **silently stop syncing** — no errors appear anywhere else. The leadership clause matters: up-but-not-leading has the identical tenant-visible outcome. | This failure mode entirely — it has *zero* other coverage. Tenants discover it when resources stop converging. |
-| `KcpSyncAgentClientErrors` | warning / 15m / > 5% of client calls | An agent's REST calls (to kcp or the service cluster) erroring | Expiring kubeconfigs, RBAC drift, unreachable endpoints — the leading indicators that end in `SyncAgentDown`. Business-hours work instead of a page. | Agent death arriving without warning; per-service credential rot invisible until total. |
+| `KcpSyncAgentUnauthorized` | critical / 10m / any | Any sustained **401/403** on an agent's REST calls, per service (`rest_client_requests_total{code=~"401\|403"}`) | The agent is **rejected** by kcp or the workload cluster: an expired or rotated client certificate it still holds in memory, or revoked RBAC. It stays up and leading, so `KcpSyncAgentDown` cannot see it, and 401/403 are not 5xx, so `KcpSyncAgentClientErrors` cannot either. Syncing for that service has stopped, hence critical. Action: compare the certificate the agent presents with the current one in its kubeconfig Secret, then restart the agent. | **Seen live on eu-1:** six agents were rejected with 401 for 52h after cert-manager renewed their client certificate, while up/leader stayed green and nothing paged. |
+| `KcpSyncAgentClientErrors` | warning / 15m / > 5% of client calls | An agent's REST calls (to kcp or the service cluster) failing with **5xx or transport errors** (`code=~"5..\|<error>"`) | Overloaded or unreachable endpoints — the leading indicators that end in `SyncAgentDown`. Business-hours work instead of a page. 401/403 are **not** counted here; they are `KcpSyncAgentUnauthorized`. | Agent death arriving without warning; a degrading backend invisible until total. |
+| `KcpSyncAgentReconcileErrors` | warning / 30m / any | A service's agent controller (`syncagent-sync`, `-apiexport`, …) keeps returning reconcile errors (`controller_runtime_reconcile_errors_total`, per `service_agent` + `controller`) | Errors the agent hits *after* talking to the API succeeded — schema conflicts, invalid objects, webhook rejections — mean some of that service's objects are not syncing even though every call is 2xx. The 30m `for` rides out transient conflict storms. The counter registers on the **leading** replica only. | Partial sync failure (some objects converge, some never do) with healthy up/leader/client metrics. |
 
 ## Area 8 — Footprint (the pods)
 
