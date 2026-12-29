@@ -3,7 +3,7 @@
 {{- /* Credential rejection is its own alert, not part of ClientErrors: an agent that
        keeps an expired client certificate in memory after the Secret is renewed gets
        401 on every call while it stays up and leading, so neither SyncAgentDown nor
-       the 5xx/<error> ratio of ClientErrors can see it (found live on eu-1: six
+       the 5xx/<error> ratio of ClientErrors can see it (seen live on a production cluster: six
        agents rejected for 52h, nothing paged). Any sustained 401/403 is the signal —
        a healthy agent sends none (fixture: 200/201 only). */}}
 apiVersion: monitoring.coreos.com/v1
