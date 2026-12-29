@@ -857,7 +857,7 @@ tests:
         alertname: KcpSyncAgentDown
         exp_alerts: []
 
-  # --- Area 7: syncagent credentials (eu-1 incident shape) -------------------
+  # --- Area 7: syncagent credentials (production incident shape) -------------------
   # A leading agent kept an expired client certificate in memory after the Secret
   # was renewed: every call to kcp came back 401 for two days while up and leader
   # stayed healthy and nothing paged. 401s are not 5xx/<error>, so ClientErrors

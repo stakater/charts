@@ -319,7 +319,7 @@ Surface is thin but real: **[captured]** `rest_client_requests_total{code,method
 - **Alert:** `KcpSyncAgentDown` (no leader for a service → critical);
   `KcpSyncAgentClientErrors` (5xx/transport → warning); `KcpSyncAgentUnauthorized` (any
   sustained 401/403 → critical — an agent holding an expired client certificate stays up and
-  leading, so neither of the first two can see it; found live on eu-1);
+  leading, so neither of the first two can see it; seen live on a production cluster);
   `KcpSyncAgentReconcileErrors` (`controller_runtime_reconcile_errors_total` **[captured,
   leader only]** → warning)
 - **Dashboard:** per-service agent matrix (up / leader / client errors / restarts)
