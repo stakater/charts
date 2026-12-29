@@ -5,7 +5,7 @@
        [captured]; authentication_attempts is NOT in the front-proxy capture (only the
        shard's), so an expr on it would never fire. 403 is excluded on purpose: RBAC
        denials are authorization, and the edge carries a standing 403 volume (fixture:
-       1587 x 403 vs 1 x 401). The threshold is a placeholder — calibrate against the
+       1587 x 403 vs 1 x 401). The threshold is a guess — calibrate against the
        dashboard's edge "requests by code" panel. */}}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule

@@ -518,11 +518,12 @@ tests:
         exp_alerts: []
 
   # --- Area 1: edge authentication failures ------------------------------------
-  # 3 req/s rejected as unauthenticated (401) at the edge for 15m+ -> warning.
+  # 0.2 req/s rejected as unauthenticated (401) at the edge for 15m+ -> warning.
+  # A handful of clients retrying a stale credential with backoff is this small.
   - interval: 1m
     input_series:
       - series: 'proxy_request_duration_seconds_count{job="frontproxy-front-proxy", code="401", method="get"}'
-        values: '0+180x30'
+        values: '0+12x30'
       - series: 'proxy_request_duration_seconds_count{job="frontproxy-front-proxy", code="200", method="get"}'
         values: '0+6000x30'
     alert_rule_test:
@@ -533,15 +534,16 @@ tests:
               severity: warning
               rulesgroup: kcp
             exp_annotations:
-              summary: "kcp front-proxy is rejecting 3.00 requests/s as unauthenticated (401)"
+              summary: "kcp front-proxy is rejecting 0.20 requests/s as unauthenticated (401)"
               description: "Clients are failing authentication at the kcp edge: an expired or rotated client certificate, a revoked token, or a broken OIDC issuer. A client with a stale credential (an api-syncagent, a tenant pipeline) retries continuously. Find it in the front-proxy logs."
 
-  # The fixture's shape: a trickle of 401s (0.5 req/s) and a standing volume of 403s
-  # (RBAC denials are authorization, not authentication) -> quiet.
+  # The fixture's shape: a real trickle of 401s (0.01 req/s — a mistyped kubeconfig)
+  # and a standing volume of 403s (RBAC denials are authorization, not
+  # authentication) -> quiet. 403s alone at 10 req/s must not fire either.
   - interval: 1m
     input_series:
       - series: 'proxy_request_duration_seconds_count{job="frontproxy-front-proxy", code="401", method="post"}'
-        values: '0+30x30'
+        values: '0+0.6x30'
       - series: 'proxy_request_duration_seconds_count{job="frontproxy-front-proxy", code="403", method="get"}'
         values: '0+600x30'
       - series: 'proxy_request_duration_seconds_count{job="frontproxy-front-proxy", code="200", method="get"}'
@@ -861,19 +863,21 @@ tests:
   # A leading agent kept an expired client certificate in memory after the Secret
   # was renewed: every call to kcp came back 401 for two days while up and leader
   # stayed healthy and nothing paged. 401s are not 5xx/<error>, so ClientErrors
-  # cannot see them; Unauthorized must fire after 10m, and Down/ClientErrors stay
-  # quiet. A second agent rejected with 403 by the workload cluster fires too.
+  # cannot see them. Unauthorized splits by code under ONE alertname: 401 (stale
+  # credential, restart fixes it) is critical; 403 (RBAC denied, restart does not)
+  # is warning. host and code stay as labels so the receiver knows which cluster
+  # rejected the agent and which action applies.
   - interval: 1m
     input_series:
-      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", code="401", host="root.kcp.example:443", method="GET"}'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.example.com", code="401", host="kcp.example:443", method="GET"}'
         values: '0+30x40'
-      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", code="200", host="172.30.0.1:443", method="PUT"}'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.example.com", code="200", host="172.30.0.1:443", method="PUT"}'
         values: '0+30x40'
-      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-storage.cloud.stakater.com", code="403", host="172.30.0.1:443", method="GET"}'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-storage.example.com", code="403", host="172.30.0.1:443", method="GET"}'
         values: '0+6x40'
-      - series: 'up{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", pod="services-compute-x"}'
+      - series: 'up{job="kcp-syncagent", service_agent="services-compute.example.com", pod="services-compute-x"}'
         values: '1x40'
-      - series: 'leader_election_master_status{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", pod="services-compute-x"}'
+      - series: 'leader_election_master_status{job="kcp-syncagent", service_agent="services-compute.example.com", pod="services-compute-x"}'
         values: '1x40'
     alert_rule_test:
       # still pending: the condition has held for less than 10m
@@ -886,17 +890,21 @@ tests:
           - exp_labels:
               severity: critical
               rulesgroup: kcp
-              service_agent: services-compute.cloud.stakater.com
+              service_agent: services-compute.example.com
+              host: "kcp.example:443"
+              code: "401"
             exp_annotations:
-              summary: "SCO service agent services-compute.cloud.stakater.com is rejected with 401/403 (0.50 req/s)"
-              description: "The agent is rejected by kcp or the workload cluster (an expired or rotated client certificate, or revoked RBAC); syncing for this service has stopped. Compare the client certificate the agent presents with the current one in its kubeconfig Secret, then restart the agent so it loads the current certificate."
+              summary: "SCO service agent services-compute.example.com gets 401 Unauthorized from kcp.example:443 (0.50 req/s)"
+              description: "kcp.example:443 no longer accepts the agent's credential (an expired or rotated client certificate still held in memory, or a revoked token); syncing for this service has stopped. Compare the client certificate the agent presents with the current one in its kubeconfig Secret, then restart the agent so it loads the current certificate."
           - exp_labels:
-              severity: critical
+              severity: warning
               rulesgroup: kcp
-              service_agent: services-storage.cloud.stakater.com
+              service_agent: services-storage.example.com
+              host: "172.30.0.1:443"
+              code: "403"
             exp_annotations:
-              summary: "SCO service agent services-storage.cloud.stakater.com is rejected with 401/403 (0.10 req/s)"
-              description: "The agent is rejected by kcp or the workload cluster (an expired or rotated client certificate, or revoked RBAC); syncing for this service has stopped. Compare the client certificate the agent presents with the current one in its kubeconfig Secret, then restart the agent so it loads the current certificate."
+              summary: "SCO service agent services-storage.example.com gets 403 Forbidden from 172.30.0.1:443 (0.10 req/s)"
+              description: "172.30.0.1:443 authenticates the agent but denies a request (missing or revoked RBAC, or an unaccepted permission claim); objects that need that access are not syncing. Restarting the agent does not help: check the agent's RBAC on that cluster and its logs for the denied resource."
       - eval_time: 30m
         alertname: KcpSyncAgentClientErrors
         exp_alerts: []
@@ -904,51 +912,66 @@ tests:
         alertname: KcpSyncAgentDown
         exp_alerts: []
 
-  # Healthy agent (the fixture's shape: only 200/201, a 5xx blip handled by
-  # ClientErrors) -> Unauthorized stays quiet.
+  # Healthy agent: 200/201, a 5xx blip (ClientErrors' job), and the other 4xx an
+  # agent sees in normal operation (404 lookups, 409 conflicts) -> Unauthorized
+  # stays quiet. The 404/409 series pin the code filter: a looser regex such as
+  # code=~"4.." would fire here.
   - interval: 1m
     input_series:
-      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", code="200", host="172.30.0.1:443", method="PUT"}'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.example.com", code="200", host="172.30.0.1:443", method="PUT"}'
         values: '0+90x30'
-      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", code="201", host="172.30.0.1:443", method="POST"}'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.example.com", code="201", host="172.30.0.1:443", method="POST"}'
         values: '0+1x30'
-      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", code="500", host="172.30.0.1:443", method="GET"}'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.example.com", code="500", host="172.30.0.1:443", method="GET"}'
         values: '0+1x30'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.example.com", code="404", host="kcp.example:443", method="GET"}'
+        values: '0+5x30'
+      - series: 'rest_client_requests_total{job="kcp-syncagent", service_agent="services-compute.example.com", code="409", host="172.30.0.1:443", method="PUT"}'
+        values: '0+5x30'
     alert_rule_test:
       - eval_time: 25m
         alertname: KcpSyncAgentUnauthorized
         exp_alerts: []
 
-  # Reconcile errors on the leader's sync controller for 30m+ -> warning, per
-  # service and controller. The fixture's other controllers sit at 0 and stay quiet.
+  # Reconcile errors on the leader's sync controller. At 20m the errors have held
+  # ~19m, shorter than `for: 30m` -> still pending; at 45m -> warning, per service
+  # and controller. The fixture's other controllers sit at 0 and stay quiet.
   - interval: 1m
     input_series:
-      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", controller="syncagent-sync", pod="services-compute-x"}'
+      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", pod="services-compute-x"}'
         values: '0+2x60'
-      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", controller="syncagent-apiexport", pod="services-compute-x"}'
+      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-apiexport", pod="services-compute-x"}'
         values: '0x60'
     alert_rule_test:
+      - eval_time: 20m
+        alertname: KcpSyncAgentReconcileErrors
+        exp_alerts: []
       - eval_time: 45m
         alertname: KcpSyncAgentReconcileErrors
         exp_alerts:
           - exp_labels:
               severity: warning
               rulesgroup: kcp
-              service_agent: services-compute.cloud.stakater.com
+              service_agent: services-compute.example.com
               controller: syncagent-sync
             exp_annotations:
-              summary: "SCO service agent services-compute.cloud.stakater.com controller syncagent-sync keeps failing reconciles"
-              description: "The agent has returned reconcile errors for 30m: some of this service's objects are not syncing between kcp and the workload cluster. Read the leading agent's logs for the failing objects. The counter exists on the leading replica only."
+              summary: "SCO service agent services-compute.example.com controller syncagent-sync keeps failing reconciles"
+              description: "The agent keeps returning reconcile errors: some of this service's objects are not syncing between kcp and the workload cluster. Read the leading agent's logs for the failing objects. The counter exists on the leading replica only."
 
-  # A 10-minute burst of reconcile errors that then stops (a transient conflict
-  # storm) -> no alert; and an all-zero healthy agent -> no alert.
+  # A 5-minute burst of reconcile errors that then stops (a transient conflict
+  # storm): the 15m window keeps the condition true until ~20m, still shorter than
+  # `for` -> never fires (checked mid-window and after); an all-zero healthy agent
+  # -> never fires.
   - interval: 1m
     input_series:
-      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.cloud.stakater.com", controller="syncagent-sync", pod="services-compute-x"}'
-        values: '0+2x10 20x50'
-      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-storage.cloud.stakater.com", controller="syncagent-sync", pod="services-storage-x"}'
+      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", pod="services-compute-x"}'
+        values: '0+2x5 10x55'
+      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-storage.example.com", controller="syncagent-sync", pod="services-storage-x"}'
         values: '0x60'
     alert_rule_test:
+      - eval_time: 15m
+        alertname: KcpSyncAgentReconcileErrors
+        exp_alerts: []
       - eval_time: 45m
         alertname: KcpSyncAgentReconcileErrors
         exp_alerts: []

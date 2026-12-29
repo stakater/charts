@@ -3,9 +3,13 @@
 {{- /* Credential rejection is its own alert, not part of ClientErrors: an agent that
        keeps an expired client certificate in memory after the Secret is renewed gets
        401 on every call while it stays up and leading, so neither SyncAgentDown nor
-       the 5xx/<error> ratio of ClientErrors can see it (seen live on a production cluster: six
-       agents rejected for 52h, nothing paged). Any sustained 401/403 is the signal —
-       a healthy agent sends none (fixture: 200/201 only). */}}
+       the 5xx/<error> ratio of ClientErrors can see it (seen live on a production
+       cluster: six agents rejected for 52h, nothing paged). A healthy agent sends no
+       401/403 (fixture: 200/201 only).
+       One alertname, two rules split by code, because the action differs:
+         401 = the credential is no longer accepted -> restart fixes it -> severity
+         403 = authenticated but denied (RBAC)      -> restart does not  -> forbiddenSeverity
+       host and code stay as labels so the receiver sees which cluster rejected it. */}}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -23,12 +27,22 @@ spec:
       rules:
         - alert: KcpSyncAgentUnauthorized
           expr: |
-            sum by (service_agent) (rate(rest_client_requests_total{job=~"{{ .Values.kcp.syncAgent.job }}", code=~"401|403"}[5m])) > 0
+            sum by (service_agent, host, code) (rate(rest_client_requests_total{job=~"{{ .Values.kcp.syncAgent.job }}", code="401"}[5m])) > 0
           for: {{ $r.for }}
           labels:
             severity: {{ $r.severity }}
             rulesgroup: kcp
           annotations:
-            summary: 'SCO service agent {{`{{ $labels.service_agent }}`}} is rejected with 401/403 ({{`{{ printf "%.2f" $value }}`}} req/s)'
-            description: "The agent is rejected by kcp or the workload cluster (an expired or rotated client certificate, or revoked RBAC); syncing for this service has stopped. Compare the client certificate the agent presents with the current one in its kubeconfig Secret, then restart the agent so it loads the current certificate."
+            summary: 'SCO service agent {{`{{ $labels.service_agent }}`}} gets 401 Unauthorized from {{`{{ $labels.host }}`}} ({{`{{ printf "%.2f" $value }}`}} req/s)'
+            description: "{{`{{ $labels.host }}`}} no longer accepts the agent's credential (an expired or rotated client certificate still held in memory, or a revoked token); syncing for this service has stopped. Compare the client certificate the agent presents with the current one in its kubeconfig Secret, then restart the agent so it loads the current certificate."
+        - alert: KcpSyncAgentUnauthorized
+          expr: |
+            sum by (service_agent, host, code) (rate(rest_client_requests_total{job=~"{{ .Values.kcp.syncAgent.job }}", code="403"}[5m])) > 0
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.forbiddenSeverity }}
+            rulesgroup: kcp
+          annotations:
+            summary: 'SCO service agent {{`{{ $labels.service_agent }}`}} gets 403 Forbidden from {{`{{ $labels.host }}`}} ({{`{{ printf "%.2f" $value }}`}} req/s)'
+            description: "{{`{{ $labels.host }}`}} authenticates the agent but denies a request (missing or revoked RBAC, or an unaccepted permission claim); objects that need that access are not syncing. Restarting the agent does not help: check the agent's RBAC on that cluster and its logs for the denied resource."
 {{- end }}
