@@ -17,7 +17,7 @@ spec:
       rules:
         - alert: KcpEtcdNoLeader
           # container="etcd" is load-bearing: the etcd-backup-restore sidecar exports
-          # its own etcd_server_has_leader that is permanently 0 (seen live on us-2 —
+          # its own etcd_server_has_leader that is permanently 0 (seen live on cluster A —
           # all members "leaderless" while etcd was healthy).
           expr: |
             etcd_server_has_leader{job=~"{{ .Values.kcp.etcd.job }}", container="etcd"} == 0

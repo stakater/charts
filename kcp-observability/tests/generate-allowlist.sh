@@ -2,7 +2,7 @@
 #
 # generate-allowlist.sh — regenerate tests/metrics-allowlist.captured.txt from the
 # committed fixtures. The allowlist is the set of metric FAMILY names that provably
-# exist on the pinned kcp build (captured from us-2 — see tests/fixtures/README.md).
+# exist on the pinned kcp build (captured from cluster A — see tests/fixtures/README.md).
 #
 # Usage: ./tests/generate-allowlist.sh [-o outfile]
 set -euo pipefail

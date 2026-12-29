@@ -24,5 +24,5 @@ spec:
             rulesgroup: kcp
           annotations:
             summary: "kcp pod {{`{{ $labels.pod }}`}} restarted {{`{{ $value }}`}} times in the last hour"
-            description: "A crash-looping control-plane component is both cause and symptom of an outage. NOTE: syncagents have a standing restart baseline on us-2 — calibrate before paging."
+            description: "A crash-looping control-plane component is both cause and symptom of an outage. NOTE: syncagents have a standing restart baseline on cluster A — calibrate before paging."
 {{- end }}

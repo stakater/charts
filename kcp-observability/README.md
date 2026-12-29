@@ -6,7 +6,7 @@ front-proxy edge, the shard apiservers, druid-managed etcd (incl. **backups**),
 workspace/logical-cluster lifecycle, the APIExport/APIBinding surface, the kcp controllers,
 the SCO api-syncagents, and pod footprint.
 
-**Built against reality:** every metric was pinned from a live capture of us-2
+**Built against reality:** every metric was pinned from a live capture of cluster A
 (kcp v0.32.1) — provenance and label shapes in
 [`tests/fixtures/README.md`](tests/fixtures/README.md). The offline gate
 ([`tests/validate.sh`](tests/validate.sh)) makes it impossible to reference a metric nobody
@@ -38,10 +38,10 @@ All alerts carry `rulesgroup: kcp` (Alertmanager routing + the dashboard alert p
 
 ## Deploying on a cluster (the SRE steps)
 
-Install into the namespace kcp runs in (`kcp-config` on us-2) — UWM resolves scrape targets
+Install into the namespace kcp runs in (`kcp-config` on cluster A) — UWM resolves scrape targets
 and TLS secrets from there, and UWM's namespace enforcement then matches the scraped series.
 
-1. **Enable UWM** (already on for us-2).
+1. **Enable UWM** (already on for cluster A).
 2. **Shard metrics authz** — kcp returns 403 on `/metrics` to anonymous clients. Two options:
    - *Preferred:* add to the `RootShard` (and any `Shard`) CR:
      ```yaml
@@ -54,7 +54,7 @@ and TLS secrets from there, and UWM's namespace enforcement then matches the scr
    - *Alternative:* mint a client cert with a `kubeconfigs.operator.kcp.io` CR, put its
      `tls.crt`/`tls.key` in a secret, set `prometheus.monitors.shardServiceMonitor.certSecret`.
 3. **Remove any hand-made `kcp-front-proxy` ServiceMonitor** in `kcp-config` when enabling
-   this chart's front-proxy monitor (it would double-scrape). ✅ **Done on us-2 (2026-07-10,
+   this chart's front-proxy monitor (it would double-scrape). ✅ **Done on cluster A (2026-07-10,
    team-approved):** the chart's ServiceMonitor was applied, verified scraping (both pods up
    in a second scrape pool), then the 51-day-old manual one was deleted — zero metrics gap,
    same `job` label throughout.
@@ -67,7 +67,7 @@ and TLS secrets from there, and UWM's namespace enforcement then matches the scr
        etcdServiceMonitor:       { enabled: true }   # uses druid's etcd-client-tls secret
        syncAgentPodMonitor:      { enabled: true }
    ```
-5. **Calibrate `prometheus.rules.workspaces.stuck.baseline`** — us-2 runs a standing
+5. **Calibrate `prometheus.rules.workspaces.stuck.baseline`** — cluster A runs a standing
    `Scheduling` count (8 at capture time); the default baseline assumes that. Watch the
    "Not-ready trend" panel for 2 weeks, then tighten.
 6. **Alertmanager routing** — route on `rulesgroup: kcp` (+ `severity`).

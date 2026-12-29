@@ -1,7 +1,7 @@
 {{- if and (.Values.prometheus.monitors.etcdServiceMonitor) (.Values.prometheus.monitors.etcdServiceMonitor.enabled) }}
 {{- $m := .Values.prometheus.monitors.etcdServiceMonitor }}
 # Scrapes the druid-managed etcd via the <name>-client Service (:2379, client-cert
-# auth — verified on us-2 with the druid-created `etcd-client-tls` secret).
+# auth — verified on cluster A with the druid-created `etcd-client-tls` secret).
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -35,7 +35,7 @@ spec:
           sourceLabels: [__meta_kubernetes_pod_name]
           targetLabel: pod
     # etcd-backup-restore sidecar (etcdbr_* snapshot metrics — KcpEtcdBackupStale).
-    # Serves https on the backuprestore port; anonymous (verified on us-2).
+    # Serves https on the backuprestore port; anonymous (verified on cluster A).
     - interval: 60s
       path: /metrics
       port: backuprestore
@@ -47,7 +47,7 @@ spec:
           sourceLabels: [__meta_kubernetes_pod_name]
           targetLabel: pod
       # The sidecar exports a full ZERO-VALUED mirror of every etcd_* metric
-      # (db size 0, quota 0, has_leader 0 — seen live on us-2), which pollutes
+      # (db size 0, quota 0, has_leader 0 — seen live on cluster A), which pollutes
       # every etcd panel/rule that aggregates across containers. Keep only its
       # own etcdbr_* series; the real etcd_* come from the client endpoint above.
       metricRelabelings:

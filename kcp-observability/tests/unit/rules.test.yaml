@@ -106,7 +106,7 @@ tests:
   # ---------------------------------------------------------------- Area 3: etcd
   # No leader for 1m -> critical. Only the etcd container's gauge counts: the
   # etcd-backup-restore sidecar exports its own etcd_server_has_leader that is
-  # always 0 (seen live on us-2 — all 3 members "leaderless" while etcd was fine),
+  # always 0 (seen live on cluster A — all 3 members "leaderless" while etcd was fine),
   # so a junk sidecar series must NOT fire.
   - interval: 1m
     input_series:
@@ -159,7 +159,7 @@ tests:
   # eval time (value = its own timestamp). 1m resolution so the 5m instant-selector
   # lookback always finds a sample and `for:` never resets.
   # Only the SNAPSHOTTING member's sidecar has fresh timestamps — the other members
-  # report their own last-leadership snapshot times (seen live on us-2: cluster
+  # report their own last-leadership snapshot times (seen live on cluster A: cluster
   # snapshot 5min old, two followers "stale" by days). The alert takes the cluster
   # max, so pod root-1's stale Full series here must NOT make it fire.
   - interval: 1m
@@ -277,7 +277,7 @@ tests:
         alertname: KcpLogicalClustersStuck
         exp_alerts: []
 
-  # Case B: the us-2 reality — workspaces all Ready, 10 logical clusters stuck in
+  # Case B: the cluster A reality — workspaces all Ready, 10 logical clusters stuck in
   # Scheduling -> only the logical-cluster alert fires, and says "logical clusters".
   - interval: 1m
     input_series:
@@ -297,7 +297,7 @@ tests:
               shard: root
             exp_annotations:
               summary: "10 kcp logical clusters are not Ready on shard root"
-              description: "Logical clusters (the per-workspace kcp primitive) stuck outside Ready. kcp v0.32.1 count gauges are UNRELIABLE in absolute terms (verified 2026-07-16: etcd truth 2 stuck logical clusters, metric said 10; replicas disagree with etcd and each other) — ALWAYS verify via the runbook before acting, which also identifies WHICH logical clusters are stuck. Baseline is calibrated per cluster (us-2 has a standing Scheduling count — SRE finding F2)."
+              description: "Logical clusters (the per-workspace kcp primitive) stuck outside Ready. kcp v0.32.1 count gauges are UNRELIABLE in absolute terms (verified 2026-07-16: etcd truth 2 stuck logical clusters, metric said 10; replicas disagree with etcd and each other) — ALWAYS verify via the runbook before acting, which also identifies WHICH logical clusters are stuck. Baseline is calibrated per cluster (cluster A has a standing Scheduling count — SRE finding F2)."
               runbook_url: "https://github.com/stakater/charts/blob/main/kcp-observability/docs/alerts-guide.md#runbook-identifying-stuck-workspaces-and-logical-clusters"
       - eval_time: 20m
         alertname: KcpWorkspacesStuck
@@ -388,7 +388,7 @@ tests:
   # ------------------------------------------------- Area 6: controllers
   # A kcp-* queue backing up ON EVERY REPLICA fires; a non-kcp queue at the same
   # depth must NOT. The rule takes min across replicas: the non-leader never runs
-  # workers, so its queues grow unboundedly (seen live on us-2 — follower at 202
+  # workers, so its queues grow unboundedly (seen live on cluster A — follower at 202
   # while the leader sat at 0). A follower-only backlog must NOT fire; the min is
   # the leader's (actively drained) depth.
   - interval: 1m
@@ -456,7 +456,7 @@ tests:
               container: kcp
             exp_annotations:
               summary: "kcp pod root-kcp-abc-x1 restarted 12 times in the last hour"
-              description: "A crash-looping control-plane component is both cause and symptom of an outage. NOTE: syncagents have a standing restart baseline on us-2 — calibrate before paging."
+              description: "A crash-looping control-plane component is both cause and symptom of an outage. NOTE: syncagents have a standing restart baseline on cluster A — calibrate before paging."
 
   # ======================================================================
   # Coverage closure (audit 2026-07-13): every alert gets BOTH a firing and

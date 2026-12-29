@@ -1,6 +1,6 @@
 # Captured metric fixtures — provenance & findings
 
-**Captured:** 2026-07-09, live from **us-2** (`api-us-2-b24jftow-stakater-cloud`), namespace
+**Captured:** 2026-07-09, live from **cluster A** (kube context omitted), namespace
 `kcp-config` / `kcp-operator`.
 **Versions:** kcp **v0.32.1** (root shard + front-proxy), root-proxy v0.31.1 (legacy),
 api-syncagent **v0.5.0**, gardener etcd-wrapper v0.6.2 / etcdbrctl v0.41.2, kcp-operator +
@@ -28,7 +28,7 @@ in `front-proxy-metrics.txt` — those label sets are load-bearing for the rules
 **Not captured:** `kcp-operator` metrics (:8443 behind kube-rbac-proxy returned
 "Authentication failed" for the cluster-admin token — not pursued; the operator is a
 meta-controller outside the roadmap's critical path). No standalone cache server or
-virtual-workspace deployments exist on us-2 (embedded in the shard).
+virtual-workspace deployments exist on cluster A (embedded in the shard).
 
 ---
 
@@ -40,7 +40,7 @@ virtual-workspace deployments exist on us-2 (embedded in the shard).
    per-tenant signals live at the workspace/binding layer (see 2).
 
 2. **Workspace lifecycle metrics?** **Native, aggregate by phase+shard** (not per-workspace):
-   - `kcp_workspace_count{phase="Ready|Initializing|Scheduling|Unavailable",shard}` (us-2: 108 Ready)
+   - `kcp_workspace_count{phase="Ready|Initializing|Scheduling|Unavailable",shard}` (cluster A: 108 Ready)
    - `kcp_logicalcluster_count{phase,shard}` (136 Ready, 8 Scheduling)
    - `kcp_indexed_logicalclusters{shard}`
    Like crossplane's per-GVK counts: inventory + stuck-detection yes; per-tenant attribution
@@ -53,7 +53,7 @@ virtual-workspace deployments exist on us-2 (embedded in the shard).
 
 4. **Separate scrape targets?** Shard, front-proxy, etcd (+ backup-restore sidecar), and each
    api-syncagent are separate targets. Cache server and virtual workspaces are **embedded** in
-   the shard on us-2 (no standalone CRs). A `kcp-front-proxy` ServiceMonitor already exists in
+   the shard on cluster A (no standalone CRs). A `kcp-front-proxy` ServiceMonitor already exists in
    `kcp-config` (UWM-ingested, job=`frontproxy-front-proxy`); nothing scrapes the shard, etcd,
    or syncagents yet.
 
@@ -62,7 +62,7 @@ virtual-workspace deployments exist on us-2 (embedded in the shard).
    kcp_workspace_count{phase,shard}
    kcp_logicalcluster_count{phase,shard}
    kcp_indexed_logicalclusters{shard}
-   kcp_apibinding_phase{phase="Binding|Bound",shard}            (us-2: 808 Bound)
+   kcp_apibinding_phase{phase="Binding|Bound",shard}            (cluster A: 808 Bound)
    kcp_apibinding_condition_status{condition,status,shard}      (APIExportValid, BindingUpToDate,
                                                                  InitialBindingCompleted, Ready, …)
    kcp_apibinding_ready_duration_ms_{bucket,count,sum}{shard}   (binding TTR histogram!)

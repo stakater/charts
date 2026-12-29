@@ -2,7 +2,7 @@
 
 The companion to [`dashboard-guide.md`](dashboard-guide.md): for every alert this chart
 ships — why it exists, what value it offers, and **what we would miss if it didn't exist**.
-Grounded in [`roadmap.md`](roadmap.md)'s user stories and hardened by the live us-2
+Grounded in [`roadmap.md`](roadmap.md)'s user stories and hardened by the live cluster A
 validation (`tests/reports/`), where three of these alerts fired falsely and were fixed —
 the hardening notes below are part of each alert's story.
 
@@ -11,7 +11,7 @@ they are unmistakably ours in Alertmanager and route as one group. The design ru
 generic catch-alls**. Each alert names one kcp failure mode, is deterministic (a metric
 crosses a budget — no heuristics), and must be *actionable*: if the receiving human can't
 do anything with it, it doesn't ship. A permanently-firing alert is treated as a defect
-(that's why us-2 overrides the etcd disk thresholds rather than letting a known storage
+(that's why cluster A overrides the etcd disk thresholds rather than letting a known storage
 baseline page forever). Thresholds all live in `values.yaml` under `prometheus.rules.*` —
 calibrate per cluster, never edit exprs to tune.
 
@@ -56,7 +56,7 @@ metric**, and the failure is silent-by-construction:
 and exposes only `code` and `method` — there is no `verb`, `path` or `scope` label to
 separate them. Watches land in the `+Inf` bucket, so as soon as they exceed
 `1 - quantile` of traffic the p95 falls in `+Inf` and `histogram_quantile` returns the
-highest *finite* boundary, forever. Measured on eu-3: 7.6% of requests over 60s, p95
+highest *finite* boundary, forever. Measured on cluster B: 7.6% of requests over 60s, p95
 pinned at a constant **60**. Every threshold below 60 then fires permanently, and any
 threshold above it can never fire at all — the alert carries no information either way.
 
@@ -65,7 +65,7 @@ The fix has two halves:
 1. **The quantiles were re-based on the non-watch population.** The recording rules drop
    `+Inf` and promote the highest finite boundary to `+Inf` via `label_replace`, which
    makes the histogram describe "requests that completed within
-   `kcp.frontProxy.longRunningBucket`". Same eu-3 data: 60 → **0.048s**, a real number.
+   `kcp.frontProxy.longRunningBucket`". Same cluster B data: 60 → **0.048s**, a real number.
    These feed the panels.
 2. **The alert moved to a ratio taken entirely inside that population** —
    `kcp:front_proxy_slow_ratio:rate5m`, the share of sub-60s requests over the budget
@@ -95,7 +95,7 @@ Is the kcp apiserver healthy — and is it about to stop being healthy?
 | `KcpShardErrorRateHigh` | warning / 10m / 1% | Shard-side 5xx ratio over budget | Paired with the edge alert it *localizes*: edge + shard erroring → problem here or below (etcd); edge only → the proxy is the patient. A built-in decision tree. | Every edge-error investigation starting from zero. |
 | `KcpShardAPFRejecting` | warning / 10m | APF rejections non-zero, sustained | Rejections mean the shard is *already* shedding load — tenants get 429s. The "over the cliff" complement to watching inflight climb. (Counter registers lazily: absent = never rejected, benign.) | Load-shedding masquerading as flaky tenant clients ("retry worked") for days. |
 | `KcpShardLatencyHigh` | warning / 30m / p99 > 1s | Read or write p99 (non-streaming verbs) above budget | The read/write split makes it diagnostic: slow writes implicate etcd consensus, slow reads implicate cache/informer pressure. | Creeping apiserver slowness surfacing only via the edge alert — after every tenant feels it. |
-| `KcpShardStorageObjectsHigh` | warning / 30m / 10000 per resource | One resource type's stored-object count crosses the line | Unbounded object growth is the slow killer — burns etcd quota and list latency weeks before anything errors. Per-resource: the offender is named in the labels. (us-2 max today ~200 — a deliberate early tripwire.) | A leaking controller whose first symptom would otherwise be `KcpEtcdDBSizeHigh` — much later, diagnosis still to do. |
+| `KcpShardStorageObjectsHigh` | warning / 30m / 10000 per resource | One resource type's stored-object count crosses the line | Unbounded object growth is the slow killer — burns etcd quota and list latency weeks before anything errors. Per-resource: the offender is named in the labels. (cluster A max today ~200 — a deliberate early tripwire.) | A leaking controller whose first symptom would otherwise be `KcpEtcdDBSizeHigh` — much later, diagnosis still to do. |
 
 ## Area 3 — etcd + backups (the storage backbone)
 
@@ -113,18 +113,18 @@ recoverability guard.
 | `KcpEtcdBackupStale` | critical / 15m / Full > 26h, Incr > 60m | *Cluster-latest* snapshot (max across members) over its age budget | The restore-point objective as an alert; 26h gives the daily druid full snapshot 2h grace. A control plane without a recent backup is one incident from unrecoverable. | Backup rot, discovered during a disaster — i.e. never in time. etcd can be green for months while backups quietly fail. |
 | `KcpEtcdBackupMetricsAbsent` | critical / 1h / no `etcdbr_snapshot_latest_timestamp{kind="Full"}` series | Watchdog for `KcpEtcdBackupStale`: the Full-snapshot series does not exist | `KcpEtcdBackupStale` compares a value, so it is silent when the series vanishes. `KcpMetricsAbsent` watches `up{}` and cannot see this: the etcd target can be up while the backup sidecar's series are missing. | A control plane that looks backed up because nothing is measured. |
 
-**Hardening notes (us-2):**
+**Hardening notes (cluster A):**
 - `KcpEtcdNoLeader` fired on all 3 *healthy* members: the backup-restore sidecar exports its
   own permanently-zero copy of the gauge. Fixed by pinning `container="etcd"` and dropping
   the sidecar's `etcd_*` mirror at ingestion.
 - `KcpEtcdBackupStale` fired on two members whose *cluster* backup was 5 minutes old:
   snapshot timestamps are per-member and only the snapshotting member's are fresh. Fixed
   with `max by (kind)` across members.
-- `KcpEtcdDiskSlow` calibration: us-2's storage baseline is ~170–190ms fsync p99 — genuinely
-  bad (SRE finding F1) but *chronic*, so the us-2 values raise thresholds to 0.5s/1.0s to
+- `KcpEtcdDiskSlow` calibration: cluster A's storage baseline is ~170–190ms fsync p99 — genuinely
+  bad (SRE finding F1) but *chronic*, so the cluster A values raise thresholds to 0.5s/1.0s to
   page on degradation-from-baseline instead of firing forever. The finding is tracked in the
   validation report, not silenced.
-  eu-3 runs ~50ms typical with short spikes to ~200ms and is set to 0.2s/0.15s from a
+  Cluster B runs ~50ms typical with short spikes to ~200ms and is set to 0.2s/0.15s from a
   14-day baseline. Calibrate each cluster from its own history, never a snapshot.
 
 ### Runbook: kcp etcd backups
@@ -199,24 +199,24 @@ or backups never configured on the `Etcd` (no `spec.backup`).
 ## Area 4 — Workspace lifecycle (the kcp differentiator)
 
 Workspaces and logical clusters alert **separately** (team feedback: a combined count read
-"10 workspaces not ready" on us-2 when it was actually 0 workspaces + 10 logical clusters —
+"10 workspaces not ready" on cluster A when it was actually 0 workspaces + 10 logical clusters —
 the alert must name the resource that is stuck).
 
 > **Both alerts ship DISABLED by default** since the release audit: kcp v0.32.1's phase
 > gauges drift unboundedly ([kcp#4277](https://github.com/kcp-dev/kcp/issues/4277)) — on
-> us-2 the LC alert fired ~60% of a week on phantom counts (gauge 28, etcd truth 2), and
+> cluster A the LC alert fired ~60% of a week on phantom counts (gauge 28, etcd truth 2), and
 > the gauge can also drift BELOW truth, so no threshold direction is trustworthy. The
 > trend panel and the runbook keep the signal observable; re-enable on a fixed kcp.
 
 | Alert | Severity / for / threshold | Fires when | Why it exists — the value | Without it, we'd miss |
 | --- | --- | --- | --- | --- |
 | `KcpWorkspacesStuck` | warning / 15m / > 8 not-ready | `kcp:workspaces_not_ready:count` (workspaces non-Ready, leader's view) above the per-cluster baseline | Stuck tenancy provisioning is the platform failing at its core job — and nothing in a stock Kubernetes alert set knows workspaces exist. Workspaces are the *tenant-visible* resource: this alert means users are waiting. | Tenants waiting on workspaces that will never arrive; the flagship feature with zero coverage. |
-| `KcpLogicalClustersStuck` | warning / 15m / > 8 not-ready | `kcp:logicalclusters_not_ready:count` (logical clusters non-Ready, leader's view) above the per-cluster baseline | Logical clusters are the internal per-workspace primitive; they can be stuck *without* any workspace being stuck (exactly the us-2 state — SRE finding F2). Splitting them means the alert names the layer: workspace controller vs core scheduling. | Internal lifecycle rot invisible behind healthy workspace counts — accumulating stuck LCs that surface only when tenants eventually hit them. |
+| `KcpLogicalClustersStuck` | warning / 15m / > 8 not-ready | `kcp:logicalclusters_not_ready:count` (logical clusters non-Ready, leader's view) above the per-cluster baseline | Logical clusters are the internal per-workspace primitive; they can be stuck *without* any workspace being stuck (exactly the cluster A state — SRE finding F2). Splitting them means the alert names the layer: workspace controller vs core scheduling. | Internal lifecycle rot invisible behind healthy workspace counts — accumulating stuck LCs that surface only when tenants eventually hit them. |
 
 Both alerts carry a `runbook_url` to the section below — the metrics are counts by phase
 only, so identifying *which* objects are stuck is a kubectl step, not a metrics query.
 
-**Calibration (us-2, updated 2026-07-16):** the metric's "8–10 standing" turned out to be
+**Calibration (cluster A, updated 2026-07-16):** the metric's "8–10 standing" turned out to be
 mostly phantom — etcd truth is **2** stuck logical clusters (both `e2e-vm-project` e2e-test
 leftovers from March; see the runbook's observed output). The alert still fires because the
 drifting gauge reads 10 > 8. Until the upstream gauge bug is fixed, treat this alert as
@@ -224,11 +224,11 @@ drifting gauge reads 10 > 8. Until the upstream gauge bug is fixed, treat this a
 history: the threshold sits at the standing baseline (8–10 in
 `Scheduling` all week — SRE finding F2). It fires today as a **true positive**. When SRE
 resolves or accepts F2, recalibrate `logicalClustersStuck.baseline` using the "Not-ready
-trend" panel as evidence. Workspaces on us-2 have a standing not-ready count of 0.
+trend" panel as evidence. Workspaces on cluster A have a standing not-ready count of 0.
 
 ### Runbook: identifying stuck workspaces and logical clusters
 
-**Verified live on us-2 2026-07-16 (kcp v0.32.1).** Two reasons this runbook is mandatory,
+**Verified live on cluster A 2026-07-16 (kcp v0.32.1).** Two reasons this runbook is mandatory,
 not optional: (1) kcp exposes no per-object identity in metrics, so no panel can list the
 stuck objects; (2) the `kcp_*` count gauges are **unreliable in absolute terms** — at
 verification, etcd truth was 33 workspaces / 36 logical clusters / 2 stuck, while the
@@ -290,7 +290,7 @@ root:cloud:e2e-testing:e2e-vm-project  2dcwd5j12mtqbikh  Scheduling  2026-03-27T
 
 | Alert | Severity / for / threshold | Fires when | Why it exists — the value | Without it, we'd miss |
 | --- | --- | --- | --- | --- |
-| `KcpAPIBindingNotReady` | warning / 15m | The **Ready** rollup condition sits `False\|Unknown` for any binding (per shard; no per-condition label — audit corrected this row, the expr never watched other conditions) | A degraded binding is a tenant whose subscribed service stopped working. Per-condition diagnosis lives in the dashboard's "Binding conditions not True" panel, deliberately not in the alert: us-2 genuinely carries `PermissionClaimsValid=False` on 98 of 202 bindings (etcd truth 2026-07-16; the metric said 392 — same gauge drift; SRE finding F4) that would page forever if every condition alerted. | Broken service consumption arriving as per-tenant support tickets instead of one platform signal. |
+| `KcpAPIBindingNotReady` | warning / 15m | The **Ready** rollup condition sits `False\|Unknown` for any binding (per shard; no per-condition label — audit corrected this row, the expr never watched other conditions) | A degraded binding is a tenant whose subscribed service stopped working. Per-condition diagnosis lives in the dashboard's "Binding conditions not True" panel, deliberately not in the alert: cluster A genuinely carries `PermissionClaimsValid=False` on 98 of 202 bindings (etcd truth 2026-07-16; the metric said 392 — same gauge drift; SRE finding F4) that would page forever if every condition alerted. | Broken service consumption arriving as per-tenant support tickets instead of one platform signal. |
 | `KcpAPIBindingSlow` | warning / 30m / TTR p95 > 5000ms | Binding time-to-ready p95 regresses (histogram is in **ms**) | Provisioning UX regresses silently with scale; a binding that takes 4 minutes still "succeeds" and never trips `NotReady`. | The subscribe-to-usable experience decaying with no signal — the classic slow-boil regression. |
 | `KcpAPIExportNotValid` | critical / 10m | An export's `IdentityValid` leaves `True` (expr trimmed to IdentityValid — kcp v0.32.1 never emits `VirtualWorkspaceURLsReady`, verified live; re-add when observed) | One invalid export breaks **every** binding to it at once — the highest blast radius on the platform (hundreds of bindings per export). Hence the area's only `critical`. The `$value` is approximate (audit: `False` and `Unknown` states count independently, so a replica-disagreement can double-count one export — firing behavior and labels stay correct). | A mass service-API outage presenting as hundreds of individual binding alerts with the common cause unnamed. |
 
@@ -303,7 +303,7 @@ The ways the machinery degrades that rows of green pods won't show.
 | `KcpControllerQueueBacklog` | warning / 15m / depth > 10 | A `kcp-*` workqueue's depth — `min` across shard replicas — stays high | Backlog is latency between "tenant changed something" and "it took effect". The queue *name* points at the exact controller. | Reconciliation lag until `WorkspacesStuck`/`BindingSlow` fire — this is their earliest common ancestor. |
 | `KcpControllerProcessingSlow` | warning / 30m / work p99 > 5s (**must stay < 10**) | A controller's per-item work duration p99 stays pathological | The failure mode depth can't see: items *succeed slowly* (slow external call, huge LIST per reconcile) while depth barely moves. Audit found the original 10s threshold was **unsatisfiable** — client-go workqueue histograms top out at `le="10"`, so `histogram_quantile` can never exceed 10 and the alert could never fire; a firing unit test now pins this. | Slow-reconcile bugs hiding behind healthy-looking queue depths. Together with backlog (+ the retries panel), the jammed/slow/thrashing triad is covered. |
 
-**Hardening note (us-2):** `QueueBacklog` fired permanently on the follower replica (202
+**Hardening note (cluster A):** `QueueBacklog` fired permanently on the follower replica (202
 deep, leader at 0) — the non-leader never runs workers, so its queues grow forever. Fixed
 with `min` across replicas (the actively-drained queue). Documented blind spot, accepted
 over a permanent false page: a real leader backlog is masked while a freshly-restarted
@@ -312,7 +312,7 @@ replica's near-empty queues hold the min down.
 ## Area 7 — SCO service agents (api-syncagent)
 
 > **S1 resolved 2026-07-16**: the agent releases now pass `--metrics-address=0.0.0.0:8085`;
-> monitor + both alerts are live on us-2 (20/20 targets up at verification). Topology
+> monitor + both alerts are live on cluster A (20/20 targets up at verification). Topology
 > correction from live data: each service runs a **2-replica** agent Deployment with
 > leader election (~10 services × 2 pods, one leader each) — the down-alert's leadership
 > clause exists precisely for the up-but-not-leading replica.
@@ -332,9 +332,9 @@ layer above degrades mysteriously when its pod is throttled, OOM-killed, or rest
 
 | Alert | Severity / for / threshold | Fires when | Why it exists — the value | Without it, we'd miss |
 | --- | --- | --- | --- | --- |
-| `KcpPodRestarting` | warning / 15m / > 3 per hour | A kcp pod restarting repeatedly | Crash-looping that readiness probes hide (pod recovers between probes). Found a real thing on day one: the us-2 syncagents' standing restart baseline that nothing else surfaced. | Flapping components looking healthy in every phase-based view. |
+| `KcpPodRestarting` | warning / 15m / > 3 per hour | A kcp pod restarting repeatedly | Crash-looping that readiness probes hide (pod recovers between probes). Found a real thing on day one: the cluster A syncagents' standing restart baseline that nothing else surfaced. | Flapping components looking healthy in every phase-based view. |
 | `KcpPodOOMKilled` | critical / no `for:` | `last_terminated_reason=OOMKilled` **and** a restart within the last 30m (the reason label alone persists indefinitely — the restart conjunct makes the alert auto-resolve ~30m after the kill instead of paging forever) | An OOM kill is a discrete fact — there is no "sustained" version, hence no `for:`. Always memory-limit misconfiguration or a leak; both actionable. | The *reason* — the part that names the fix — buried inside generic restart counts. |
-| `KcpPodCPUThrottled` | warning / 30m / > 5% of CFS periods | A kcp pod throttled by its CPU limit | Throttling is the invisible latency source — slow with zero errors in any log. Proven live: us-2's shard *leader* throttled 9.6% of periods (SRE finding F3), taxing every apiserver request. | Tuning etcd and chasing latency alerts while the actual cause is a too-tight CPU limit. |
+| `KcpPodCPUThrottled` | warning / 30m / > 5% of CFS periods | A kcp pod throttled by its CPU limit | Throttling is the invisible latency source — slow with zero errors in any log. Proven live: cluster A's shard *leader* throttled 9.6% of periods (SRE finding F3), taxing every apiserver request. | Tuning etcd and chasing latency alerts while the actual cause is a too-tight CPU limit. |
 | `KcpPodMemoryHigh` | warning / 30m / > 90% of limit | Working set near the container limit, sustained | The pre-OOM warning: 90% for 30m means the next load spike is a `critical`. With the goroutine panel it separates "leak" from "undersized". | Memory problems only ever surfacing as the OOM kill itself — reactive instead of preventive. |
 
 ---

@@ -1,6 +1,6 @@
 # kcp-observability values.
 #
-# Metric names and label shapes are pinned against a REAL capture from us-2
+# Metric names and label shapes are pinned against a REAL capture from cluster A
 # (kcp v0.32.1) — see tests/fixtures/README.md. Do not reference a metric that is
 # not captured there or documented in tests/metrics-allowlist.documented.txt;
 # ./tests/validate.sh enforces this.
@@ -8,7 +8,7 @@
 nameOverride: ""
 fullnameOverride: ""
 # Namespace the monitoring objects land in. Must be the namespace kcp runs in
-# (kcp-config on us-2) so UWM resolves scrape targets and TLS secrets, and so the
+# (kcp-config on cluster A) so UWM resolves scrape targets and TLS secrets, and so the
 # namespace label UWM enforces onto rules matches the scraped series.
 namespaceOverride: ""
 
@@ -26,7 +26,7 @@ kcp:
     # is not a real boundary silently selects NOTHING and makes every front-proxy
     # latency rule permanently absent, so verify against a live scrape before changing:
     #   ./tests/thanos-query.sh 'group by (le) (proxy_request_duration_seconds_bucket)'
-    # Verified on eu-3 and us-2 (kcp v0.32.x): boundaries are "1.0" ... "60.0", "+Inf".
+    # Verified on cluster B and cluster A (kcp v0.32.x): boundaries are "1.0" ... "60.0", "+Inf".
     # NOTE the ".0" suffix: "1" and "60" match nothing.
     #
     # longRunningBucket is the highest FINITE boundary. Everything above it is a
@@ -38,7 +38,7 @@ kcp:
     # druid's client Service is <etcd-name>-client.
     job: ".*-client"
     # etcd cluster size — the MembersDown alert fires when fewer members are
-    # healthy (verified need: a member sat dead for 3 days on us-2 with quorum
+    # healthy (verified need: a member sat dead for 3 days on cluster A with quorum
     # intact and NOTHING fired — dead containers produce ABSENT metrics, which
     # no metric-value alert can see).
     expectedMembers: 3
@@ -88,15 +88,15 @@ prometheus:
       # release namespace). Empty = anonymous scrape (requires always-allow-paths).
       certSecret: ""
     # Front-proxy. NOTE: remove any hand-made `kcp-front-proxy` ServiceMonitor when
-    # enabling this one, or the pods get double-scraped. (us-2's manual monitor was
+    # enabling this one, or the pods get double-scraped. (cluster A's manual monitor was
     # deleted 2026-07-10 after this chart's monitor was verified scraping — see the
-    # swap record in tests/reports/validation-us-2-2026-07-10.md §1.)
+    # swap record in tests/reports/validation-cluster-a-2026-07-10.md §1.)
     frontProxyServiceMonitor:
       enabled: false
       component: front-proxy
       # Optional client-cert auth for /metrics (secret with tls.crt/tls.key in the
       # release namespace). Empty = anonymous scrape, which works on kcp v0.32.1 but
-      # gets 401 on v0.33.6 (verified on eu-3, 2026-11-12). The cert used for
+      # gets 401 on v0.33.6 (verified on cluster B, 2026-11-12). The cert used for
       # shardServiceMonitor.certSecret is accepted by the front-proxy too.
       certSecret: ""
     # druid etcd via the <name>-client Service; scraped with the etcd client cert.
@@ -143,10 +143,10 @@ prometheus:
         # mixes long-running watches in with ordinary requests and carries no verb/path
         # label to separate them, so once watches exceed 5% of traffic the p95 lands in
         # the +Inf bucket and histogram_quantile returns the top finite boundary FOREVER
-        # (measured on eu-3: 7.6% watches, p95 pinned at a constant 60). Any seconds
+        # (measured on cluster B: 7.6% watches, p95 pinned at a constant 60). Any seconds
         # threshold below 60 then fires permanently and one above it can never fire.
         # A ratio taken *within* the sub-60s population is immune to the watch mix.
-        # eu-3 standing value: 0.
+        # Cluster B standing value: 0.
         threshold: 0.05
       authFailures:
         enabled: true
@@ -184,7 +184,7 @@ prometheus:
         enabled: true
         for: 30m
         severity: warning
-        # per-resource stored-object count (us-2 max today: 202) — capacity placeholder
+        # per-resource stored-object count (cluster A max today: 202) — capacity placeholder
         threshold: 10000
     # Area 3 — etcd + backups
     etcd:
@@ -239,7 +239,7 @@ prometheus:
     workspaces:
       stuck:
         # DISABLED by default: kcp v0.32.1's phase gauges drift unboundedly
-        # (kcp-dev/kcp#4277 — us-2 audit: gauge said 28 stuck, etcd truth 2;
+        # (kcp-dev/kcp#4277 — cluster A audit: gauge said 28 stuck, etcd truth 2;
         # the alert fired ~60% of a week on phantoms). A count threshold on
         # this gauge cannot be trusted in either direction. Re-enable when
         # running a kcp release with the fix; the trend panel + runbook keep
@@ -247,7 +247,7 @@ prometheus:
         enabled: false
         for: 15m
         severity: warning
-        # count of workspaces in a non-ready phase above baseline (us-2 standing: 0)
+        # count of workspaces in a non-ready phase above baseline (cluster A standing: 0)
         baseline: 8
       logicalClustersStuck:
         # DISABLED by default — same kcp#4277 gauge drift as workspaces.stuck.
@@ -255,7 +255,7 @@ prometheus:
         for: 15m
         severity: warning
         # count of logical clusters in a non-ready phase above baseline.
-        # us-2 runs a STANDING Scheduling=8-10 (SRE finding F2) — calibrate before tightening.
+        # Cluster A runs a STANDING Scheduling=8-10 (SRE finding F2) — calibrate before tightening.
         baseline: 8
     # Area 5 — APIExport / APIBinding
     apiBindings:
@@ -347,7 +347,7 @@ prometheus:
         threshold: 0.90
     # Watchdog — guards the alerting system itself. Every *Down alert is `up == 0`,
     # which only fires while targets EXIST and fail; if targets vanish (ServiceMonitor
-    # deleted, selector drift, relabel bug — both happened live on us-2) everything
+    # deleted, selector drift, relabel bug — both happened live on cluster A) everything
     # goes silently green. One absent(up) alert per ENABLED monitor.
     watchdog:
       metricsAbsent:

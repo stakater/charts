@@ -1,21 +1,21 @@
-# Validation report — eu-3 — 2026-09-21
+# Validation report — cluster B — 2026-09-21
 
 Chart/git: kcp-observability 0.0.1, branch `kcp-observability` @ `b4d9e19` | kcp:
 kcp-operator layout, 2-replica root shard, api-syncagent v0.5.0 | Helm: release
 `kcp-observability` in `kcp-config`, **rev 1** | **Verdict: PASS-WITH-ISSUES**
-(every chart layer verified live on eu-3 first try; 1 threshold to set for this cluster,
+(every chart layer verified live on cluster B first try; 1 threshold to set for this cluster,
 and 1 structurally broken alert found that affects all clusters — see §7b / O2)
 
-This is the chart's **second cluster**. It was written and hardened against us-2; eu-3 is
+This is the chart's **second cluster**. It was written and hardened against cluster A; cluster B is
 the portability test. Everything below was observed live (thanos-querier API +
 thanos-ruler `/api/v1/rules`), not inferred.
 
 ## 0. Portability — what did NOT need changing
 
-The headline result: **all four monitor selectors matched eu-3 unchanged**, and the only
+The headline result: **all four monitor selectors matched cluster B unchanged**, and the only
 values override that carries real cluster-specific content is the Grafana namespace.
 
-| Chart assumption | eu-3 reality | Verdict |
+| Chart assumption | Cluster B reality | Verdict |
 | --- | --- | --- |
 | shard Svc `component=rootshard, managed-by=kcp-operator, name=kcp` | `root-kcp` carries exactly these | matches |
 | front-proxy Svc `component=front-proxy` | `frontproxy-front-proxy` | matches |
@@ -26,25 +26,25 @@ values override that carries real cluster-specific content is the Grafana namesp
 | `kcp.etcd.expectedMembers: 3` | 3-member druid StatefulSet | matches |
 | `kcp.podRegex` | covers `root-kcp-*`, `frontproxy-*`, `root-proxy-*`, `root-N`, `services-*`, `system-*` | matches |
 
-Three us-2 battle scars turned out to be **us-2-specific, not chart bugs** — eu-3 needed
+Three cluster A battle scars turned out to be **cluster-A-specific, not chart bugs** — cluster B needed
 none of the workarounds:
 
-- **S1 (syncagent metrics bound to loopback)** — a non-issue here. eu-3's api-syncagent
+- **S1 (syncagent metrics bound to loopback)** — a non-issue here. Cluster B's api-syncagent
   v0.5.0 releases already pass `--metrics-address=0.0.0.0:8085`. All 18 agent pods scrape
   green on the first try. The port-less-pod `__address__` relabel was still required (the
-  agents declare no containerPort on eu-3 either) — that part of the design carried over
+  agents declare no containerPort on cluster B either) — that part of the design carried over
   and is now confirmed on two independent clusters.
-- **Grafana `instanceSelector` `app: null` override** — not needed. eu-3's Grafana instance
+- **Grafana `instanceSelector` `app: null` override** — not needed. Cluster B's Grafana instance
   carries the SAAP-default `app=grafana`, so the chart's shipped default matches as-is.
-  (us-2's `dashboards: crossplane` selector was the outlier.)
-- **Hand-made `kcp-front-proxy` ServiceMonitor conflict** — `kcp-config` on eu-3 had **zero**
+  (cluster A's `dashboards: crossplane` selector was the outlier.)
+- **Hand-made `kcp-front-proxy` ServiceMonitor conflict** — `kcp-config` on cluster B had **zero**
   pre-existing ServiceMonitors/PodMonitors, so no monitor swap and no double-scrape risk.
 
 ## 1. Prerequisite applied
 
 `docs/shard-metrics-cert-example.yaml` applied verbatim — cert-manager `Certificate`
 `kcp-metrics-scraper-cert` in `kcp-config`, issuer `root-client-ca` (present and Ready on
-eu-3), `CN=kcp-metrics-scraper`, `O=system:kcp:admin`. Issued Ready, secret has
+cluster B), `CN=kcp-metrics-scraper`, `O=system:kcp:admin`. Issued Ready, secret has
 `tls.crt`/`tls.key`.
 
 Verified against the live shard via port-forward to `svc/root-kcp:6443`:
@@ -54,9 +54,9 @@ Verified against the live shard via port-forward to `svc/root-kcp:6443`:
 | anonymous | **403** |
 | with `kcp-metrics-scraper-cert` | **200**, 17020 lines |
 
-The RootShard CR on eu-3 carries no `extraArgs`, so option A
+The RootShard CR on cluster B carries no `extraArgs`, so option A
 (`--authorization-always-allow-paths`) is not in play — the cert is what makes shard
-scraping work here. Same hardening TODO as us-2 applies (`O=system:kcp:admin` is broader
+scraping work here. Same hardening TODO as cluster A applies (`O=system:kcp:admin` is broader
 than a `/metrics`-only binding needs).
 
 ## 2. Offline gate
@@ -81,7 +81,7 @@ Rendered 33 objects (dashboard → `stakater-grafana-operator`, everything else 
 
 `up{namespace="kcp-config"} == 0` → empty. **28/28 targets green, zero down.**
 
-This is the first cluster where all four monitors are live simultaneously (us-2 shipped
+This is the first cluster where all four monitors are live simultaneously (cluster A shipped
 with the syncagent monitor disabled until S1 was resolved).
 
 ## 4. Recording rules
@@ -96,7 +96,7 @@ All **15/15** recording rules evaluate and produce series in thanos-ruler:
 `kcp:workspace_ready_ratio`, `kcp:workspaces_not_ready:count`.
 
 No dead recording rule — i.e. every SLI signal the dashboard and alerts depend on has real
-data on eu-3, not just on us-2.
+data on cluster B, not just on cluster A.
 
 ## 5. Alerts
 
@@ -113,7 +113,7 @@ default-disabled kcp#4277 gauge-drift alerts (`workspaces.stuck`,
 
 Neither is a chart defect: both are the *placeholder thresholds* that values.yaml
 explicitly marks "calibrate". `KcpEtcdDiskSlow` on all three members at once is the same
-signature us-2 showed, where the cause was a network-attached-storage fsync baseline
+signature cluster A showed, where the cause was a network-attached-storage fsync baseline
 (~170–190ms vs the upstream 10ms default) and the fix was the documented per-cluster
 `fsyncP99Seconds`/`commitP99Seconds` override, not a rule change.
 
@@ -128,16 +128,16 @@ reason:  ApplySuccessful
 message: Dashboard was successfully applied to 1 instances
 ```
 
-`grafana.namespace: stakater-grafana-operator` was required — eu-3's grafana-operator is
+`grafana.namespace: stakater-grafana-operator` was required — cluster B's grafana-operator is
 OLM OwnNamespace (OperatorGroup targets only its own namespace), the same constraint class
-as us-2 but a different namespace. This confirms `grafana.namespace` is the right knob to
+as cluster A but a different namespace. This confirms `grafana.namespace` is the right knob to
 have exposed.
 
 ## 7. Baselines measured (follow-up session, same day)
 
 Cluster access was restored and both pending alerts were characterised.
 
-### 7a. `KcpEtcdDiskSlow` — real signal, needs an eu-3 threshold (now **firing**)
+### 7a. `KcpEtcdDiskSlow` — real signal, needs a cluster B threshold (now **firing**)
 
 | Member | `kcp:etcd_fsync_seconds:p99` | `kcp:etcd_commit_seconds:p99` |
 | --- | --- | --- |
@@ -148,20 +148,20 @@ Cluster access was restored and both pending alerts were characterised.
 Defaults are `fsyncP99Seconds: 0.01` / `commitP99Seconds: 0.025`, so both clauses are
 breached and the alert has gone pending → firing on all three members.
 
-eu-3 is **not** us-2: fsync is 25–70 ms here vs us-2's 170–190 ms. Still above the
-upstream 10 ms guidance, but by ~3–7× rather than ~20×. **Do not apply us-2's 0.5/1.0
-override** — it would be ~7× looser than eu-3's worst member and would blind the alert
+Cluster B is **not** cluster A: fsync is 25–70 ms here vs cluster A's 170–190 ms. Still above the
+upstream 10 ms guidance, but by ~3–7× rather than ~20×. **Do not apply cluster A's 0.5/1.0
+override** — it would be ~7× looser than cluster B's worst member and would blind the alert
 entirely. Commit p99 in particular sits only just over its 25 ms default, so a small
 raise there is enough.
 
 Suggested starting point once a ≥24h window confirms these are the standing baseline and
 not a transient: `fsyncP99Seconds: 0.15`, `commitP99Seconds: 0.06` (≈2× the observed
 worst member, leaving room to detect real degradation). Treat the 25–70 ms baseline
-itself as an SRE storage observation for eu-3, as was done for us-2.
+itself as an SRE storage observation for cluster B, as was done for cluster A.
 
 **Addendum 2026-10-06 — calibrated from 14 days, the suggestion above was wrong.** The
-single snapshot understated eu-3: over 2026-09-22 → 2026-10-06 (2m resolution) the
-recorded p99s run much closer to us-2's than the snapshot implied.
+single snapshot understated cluster B: over 2026-09-22 → 2026-10-06 (2m resolution) the
+recorded p99s run much closer to cluster A's than the snapshot implied.
 
 | Over 14 days | fsync p99 | commit p99 |
 | --- | --- | --- |
@@ -173,8 +173,8 @@ recorded p99s run much closer to us-2's than the snapshot implied.
 Simulated `for: 15m` episodes per member over the window: defaults 10ms/25ms → firing the
 whole 14 days; 0.06/0.06 (≈ the suggestion above) → ~85; 0.1/0.1 → 3–5; 0.15/0.15 → 1.
 Set to **`fsyncP99Seconds: 0.2`, `commitP99Seconds: 0.15`** in
-`docs/values-eu-3-example.yaml`: 0 episodes in the window, still only ~3–4× the median, and
-well below us-2's 0.5/1.0.
+`docs/values-example-b.yaml`: 0 episodes in the window, still only ~3–4× the median, and
+well below cluster A's 0.5/1.0.
 
 ### 7b. `KcpFrontProxyLatencyHigh` — **chart defect, not a threshold problem**
 
@@ -217,7 +217,7 @@ performance statement.
 
 ## 8. Empty-panel sweep (2026-09-22, rev 2)
 
-`python3 tests/walk-panels.py` against live eu-3: **57/59 panel queries returned data**.
+`python3 tests/walk-panels.py` against live cluster B: **57/59 panel queries returned data**.
 Both empties were diagnosed to root cause; **neither was a broken query** — both were
 correct-but-invisible, which on a dashboard is indistinguishable from a broken scrape.
 
@@ -238,7 +238,7 @@ description added explaining why a flat zero is the healthy reading.
 
 The panel filters `reason="OOMKilled"`. kcp-config has 2 containers with a terminated
 state, but both are `reason=Error` (the two api-syncagent pods with 1 restart each) — so
-**no kcp container has ever been OOM-killed** on eu-3. kube-state-metrics is not the
+**no kcp container has ever been OOM-killed** on cluster B. kube-state-metrics is not the
 problem: the sibling `kube_pod_container_status_restarts_total` returns 30 series for the
 same namespace.
 
@@ -262,22 +262,22 @@ Both changes verified in the live `GrafanaDashboard` CR after `helm upgrade` (re
 
 ## Open items
 
-**O1 — set eu-3 `KcpEtcdDiskSlow` thresholds.** **Done 2026-10-06** — calibrated from 14 days
+**O1 — set cluster B `KcpEtcdDiskSlow` thresholds.** **Done 2026-10-06** — calibrated from 14 days
 to `0.2` / `0.15` (§7a addendum).
 
 **O2 — `KcpFrontProxyLatencyHigh` is structurally broken (§7b).** Affects **every** cluster,
-not just eu-3, and also invalidates the p95/p99 front-proxy latency dashboard panels.
+not just cluster B, and also invalidates the p95/p99 front-proxy latency dashboard panels.
 Needs a rule redesign before this alert can be trusted anywhere. Highest-value follow-up
 from this validation. Consider defaulting it to `enabled: false` in the interim, the same
 treatment the kcp#4277 gauge-drift alerts already get.
 
-**O3 — access interruption (resolved).** eu-3 credentials briefly dropped to bare
+**O3 — access interruption (resolved).** Cluster B credentials briefly dropped to bare
 `system:authenticated` mid-validation, deferring §7; access returned and the measurements
 were completed the same day. No impact on the release.
 
-## Dashboard access (eu-3)
+## Dashboard access (cluster B)
 
-`https://grafana-route-stakater-grafana-operator.apps.eu-3.djo8y3mc.stakater.cloud/d/kcp-control-plane`
+`https://grafana.apps.example.com/d/kcp-control-plane`
 (dashboard uid `kcp-control-plane`, title "kcp / Control Plane", folder "kcp Observability")
 
 No Grafana-local credentials exist: the instance runs behind the OpenShift oauth-proxy
@@ -295,4 +295,4 @@ helm install kcp-observability . -n kcp-config -f <this cluster's values>
 ./tests/thanos-query.sh 'sum by (job) (up{namespace="kcp-config"})'
 ```
 
-The eu-3 values overlay used is `docs/values-eu-3-example.yaml`.
+The cluster B values overlay used is `docs/values-example-b.yaml`.

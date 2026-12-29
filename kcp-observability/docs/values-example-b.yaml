@@ -1,31 +1,31 @@
-# values override for the eu-3 deployment of kcp-observability.
+# values override for the cluster B deployment of kcp-observability.
 #
-# Cluster facts verified live on eu-3 (2026-09-21) before writing this file:
+# Cluster facts verified live on cluster B (2026-09-21) before writing this file:
 #   - kcp runs in kcp-config: rootshard `root` (Service root-kcp, component=rootshard),
 #     frontproxy-front-proxy (component=front-proxy), druid etcd `root` (3 members,
 #     Service root-client), 18 api-syncagent pods across 9 service APIs.
-#   - All four chart monitor selectors match eu-3's labels unchanged.
+#   - All four chart monitor selectors match cluster B's labels unchanged.
 #   - UWM is enabled (enableUserWorkload: true) and kcp-config had NO pre-existing
-#     ServiceMonitor/PodMonitor — no double-scrape risk (unlike us-2, which carried a
+#     ServiceMonitor/PodMonitor — no double-scrape risk (unlike cluster A, which carried a
 #     hand-made kcp-front-proxy monitor that had to be removed first).
 
 grafana:
-  # eu-3's grafana-operator is OLM-installed OwnNamespace (OperatorGroup targets
+  # Cluster B's grafana-operator is OLM-installed OwnNamespace (OperatorGroup targets
   # stakater-grafana-operator only) — a dashboard CR anywhere else is never
   # reconciled. Land the CR in the operator's namespace.
   namespace: stakater-grafana-operator
-  # NOTE: unlike us-2, eu-3's Grafana instance carries the SAAP default label
+  # NOTE: unlike cluster A, cluster B's Grafana instance carries the SAAP default label
   # app=grafana, so the chart's default instanceSelector matches as-is. No
   # `app: null` override needed here.
 
 prometheus:
   monitors:
-    # Chart-managed scrape client cert (was hand-applied on eu-3 until chart 0.0.7).
+    # Chart-managed scrape client cert (was hand-applied on cluster B until chart 0.0.7).
     scraperCertificate:
       enabled: true
     shardServiceMonitor:
       enabled: true
-      # Prerequisite applied on eu-3: cert-manager Certificate kcp-metrics-scraper-cert
+      # Prerequisite applied on cluster B: cert-manager Certificate kcp-metrics-scraper-cert
       # issued by the shard's `root-client-ca` issuer (CN=kcp-metrics-scraper,
       # O=system:kcp:admin) — see docs/shard-metrics-cert-example.yaml.
       # Verified live: /metrics is 403 anonymous, 200 with this cert (17020 lines).
@@ -37,11 +37,11 @@ prometheus:
       certSecret: kcp-metrics-scraper-cert
     etcdServiceMonitor:
       enabled: true
-      # druid-created secrets, both present in kcp-config on eu-3.
+      # druid-created secrets, both present in kcp-config on cluster B.
       clientCertSecret: etcd-client-tls
       caSecret: etcd-ca-tls
     syncAgentPodMonitor:
-      # eu-3's api-syncagent v0.5.0 releases already pass --metrics-address=0.0.0.0:8085
+      # Cluster B's api-syncagent v0.5.0 releases already pass --metrics-address=0.0.0.0:8085
       # (verified in the Deployment args), and declare NO containerPort — so the
       # chart's __address__-relabel-to-podIP:8085 approach applies unchanged.
       enabled: true
@@ -49,7 +49,7 @@ prometheus:
     etcd:
       diskSlow:
         # Calibrated 2026-10-06 from 14 days of recorded p99s (2m resolution), see
-        # tests/reports/validation-eu-3-2026-09-21.md §7a. Typical ~50ms, p99-of-p99
+        # tests/reports/validation-cluster-b-2026-09-21.md §7a. Typical ~50ms, p99-of-p99
         # ~180-215ms in short spikes; worst value held for a full 15m was 175ms fsync /
         # 126ms commit. These thresholds would have fired 0 times in that window while
         # still sitting only ~3-4x above the typical baseline. The defaults (10ms/25ms)
