@@ -9,7 +9,7 @@ the live cluster → file a structured report in `tests/reports/validation-<clus
 
 ## 0. Pre-flight
 
-- Cluster: us-2 (or note which). Namespace: `kcp-config`.
+- Cluster: cluster A (or note which). Namespace: `kcp-config`.
 - Record: kcp version (RootShard CR image tag), chart version, git SHA deployed.
 - The SRE steps in README ("Deploying on a cluster") are prerequisites — especially the
   shard `/metrics` authz (step 2) and removing the old `kcp-front-proxy` ServiceMonitor (3).
@@ -68,7 +68,7 @@ rule is empty but its inputs (section 2) have data, check thanos-ruler logs for 
 
 - `ALERTS{rulesgroup="kcp"}` — expect the full rule set present (mostly `inactive` is fine;
   list any `firing` and judge each: real issue vs threshold-to-calibrate).
-- **Known live-fire candidates on us-2 at capture time:** `KcpWorkspacesStuck` sits exactly at
+- **Known live-fire candidates on cluster A at capture time:** `KcpWorkspacesStuck` sits exactly at
   its baseline (8 stuck logical clusters were standing) — if it fires, that's the calibration
   question, not a bug; report the actual count.
 - **Negative check:** no alert should be firing on empty/absent data (a firing alert whose
@@ -82,7 +82,7 @@ Import lands in folder "kcp Observability" (GrafanaDashboard CR reconciled). Wal
 
 - **kcp alerts** row: the stat matches `count(ALERTS{rulesgroup="kcp", alertstate="firing"})`;
   the alert list shows the kcp rules.
-- **Platform overview**: all tiles show numbers (Workspaces Ready ≈ 108 ballpark on us-2,
+- **Platform overview**: all tiles show numbers (Workspaces Ready ≈ 108 ballpark on cluster A,
   Bindings Bound ≈ 808, Shards up ≥ 1, agents leading = 10).
 - Every other row: no "No data" on panels whose inputs you proved in section 2. Empty panels
   with a reason (e.g. APF rejections = 0-series until a rejection happens;

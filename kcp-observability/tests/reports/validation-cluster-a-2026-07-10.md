@@ -1,11 +1,11 @@
-# Validation report — us-2 — 2026-07-10
+# Validation report — cluster A — 2026-07-10
 
 Chart/git: kcp-observability 0.0.1, branch `kcp-observability` @ `0b8b1a8` (+ sidecar
 metric-drop commit following this report) | kcp: v0.32.1 (kcp-operator, 2-replica root
 shard) | Helm revs exercised: 4 → 10 | **Verdict: PASS-WITH-ISSUES** (chart layers all
 verified live; 3 SRE findings open, 1 agent-side blocker for syncagent scraping)
 
-Everything below was observed against live us-2 (thanos-querier API + in-cluster
+Everything below was observed against live cluster A (thanos-querier API + in-cluster
 Prometheus/Thanos-Ruler endpoints), not inferred.
 
 ## 1. Scrape targets
@@ -15,7 +15,7 @@ Prometheus/Thanos-Ruler endpoints), not inferred.
 | `root-kcp` (shard) | 2 | 2 up |
 | `frontproxy-front-proxy` | 2 | 2 up |
 | `root-client` (etcd client + backup-restore endpoints) | 6 | 6 up |
-| `kcp-syncagent` | 20 | 20 **discovered**, 0 up — see issue S1; monitor disabled on us-2 |
+| `kcp-syncagent` | 20 | 20 **discovered**, 0 up — see issue S1; monitor disabled on cluster A |
 
 Syncagent discovery itself is fixed and verified: after replacing the port field with an
 `__address__` relabel to `podIP:8085`, all 20 agent pods appeared as active targets
@@ -59,7 +59,7 @@ Five alerts were firing at session start; each was triaged to a verdict:
 | `KcpEtcdNoLeader` | **false positive — fixed** | etcd-backup-restore sidecar exports its own `etcd_server_has_leader`, permanently 0, on all 3 members (real etcd container reported 1). Expr now filters `container="etcd"`; sidecar's `etcd_*` mirror dropped at ingestion. |
 | `KcpEtcdBackupStale` | **false positive — fixed** | Only the currently-snapshotting member's sidecar carries fresh timestamps; others report last-leadership times (cluster Full snapshot was 5 min old while two members claimed days). Expr now takes `max by (kind)` across members. |
 | `KcpControllerQueueBacklog` | **false positive — fixed** | All firing series came from the non-leader shard replica, whose workqueues are never drained (follower 202, leader 0). Expr now takes `min` across replicas; blind spot documented in the template. |
-| `KcpEtcdDiskSlow` | **real — SRE finding F1** | fsync p99 0.12s instant, 0.17–0.19s 7-day average on all 3 members vs 10 ms upstream guidance. us-2 values raise thresholds (0.5s/1.0s) to page on degradation-from-baseline instead of firing permanently. |
+| `KcpEtcdDiskSlow` | **real — SRE finding F1** | fsync p99 0.12s instant, 0.17–0.19s 7-day average on all 3 members vs 10 ms upstream guidance. Cluster A values raise thresholds (0.5s/1.0s) to page on degradation-from-baseline instead of firing permanently. |
 | `KcpWorkspacesStuck` | **real — SRE finding F2** | 10 logicalclusters in phase `Scheduling`; `min_over_time` 7d = 8, i.e. at least 8 stuck all week. Alert kept as-is. |
 
 After the fixes (rev 10), firing set is exactly the true positives:
@@ -86,7 +86,7 @@ Workspaces Ready 135, logicalclusters Ready 170, alerts-firing stat matches
 
 ## 6. Documented-not-captured metrics — graduate candidates
 
-Confirmed live on us-2 (can graduate from `documented` to `captured` once a KSM/cAdvisor
+Confirmed live on cluster A (can graduate from `documented` to `captured` once a KSM/cAdvisor
 fixture scrape is added): `kube_pod_container_status_restarts_total` (32 series),
 `container_memory_working_set_bytes` (90), `kube_pod_container_resource_limits` (56).
 `apiserver_flowcontrol_rejected_requests_total`: absent, benign (lazy registration).
@@ -106,7 +106,7 @@ fixture scrape is added): `kube_pod_container_status_restarts_total` (32 series)
   `127.0.0.1:8085`** (verified in-pod: sole listener `0100007F:1F95`; flag default
   `--metrics-address=127.0.0.1:8085`). Unscrapeable until the 20 `api-syncagent` Helm
   releases pass `--metrics-address=0.0.0.0:8085`. Monitor + both syncagent alerts disabled
-  in `docs/values-us-2-example.yaml` to avoid a 20-alert false flood; flip on after the
+  in `docs/values-example-a.yaml` to avoid a 20-alert false flood; flip on after the
   agent fix.
 - [MAJOR, fixed `0b8b1a8` + rev 9] **D1 — dashboard never reconciled**: (a) helm deep-merge
   kept the default `app: grafana` selector key alongside the override → selector matched no
@@ -131,11 +131,11 @@ fixture scrape is added): `kube_pod_container_status_restarts_total` (32 series)
 
 ## Calibration observations
 
-- `KcpWorkspacesStuck` threshold 8 sits exactly at the us-2 standing baseline (8–10). Kept —
+- `KcpWorkspacesStuck` threshold 8 sits exactly at the cluster A standing baseline (8–10). Kept —
   it is currently a true positive (F2). If SRE declares the stuck LCs permanent, raise the
   threshold above the accepted baseline rather than muting.
-- `KcpEtcdDiskSlow` upstream-guidance thresholds (10ms/25ms) are unreachable on us-2 storage;
-  us-2 values override to 0.5s/1.0s (degradation-from-baseline). Drop the override if storage
+- `KcpEtcdDiskSlow` upstream-guidance thresholds (10ms/25ms) are unreachable on cluster A storage;
+  cluster A values override to 0.5s/1.0s (degradation-from-baseline). Drop the override if storage
   improves (F1).
 - DEPLOY-VALIDATION brief ballparks drifted: workspaces Ready 108 → 135, syncagents 10 → 20.
 

@@ -1,6 +1,6 @@
 # kcp Observability Roadmap — Stakater Cloud
 
-**Status:** Revised against the live capture from us-2 (2026-07-09) — metric names below are
+**Status:** Revised against the live capture from cluster A (2026-07-09) — metric names below are
 **real**, from `tests/fixtures/`
 **kcp version:** v0.32.1 (root shard + front-proxy), api-syncagent v0.5.0, druid-managed etcd
 **Owner:** Platform / SRE
@@ -16,7 +16,7 @@ Organized **by user story**: need → measurement → target → alert → dashb
 Every metric here was **confirmed against a live scrape** (`tests/fixtures/`, provenance and
 label shapes in [`../tests/fixtures/README.md`](../tests/fixtures/README.md)). Tags:
 
-- **[captured]** — present in the us-2 fixtures with the exact labels stated.
+- **[captured]** — present in the cluster A fixtures with the exact labels stated.
 - **[ksm]** — standard kube-state-metrics / cAdvisor series; on any OpenShift cluster,
   documented upstream (not in our kcp fixtures by nature).
 - **[absent]** — we looked for it and it does not exist on v0.32.1; the story is deferred or
@@ -28,7 +28,7 @@ Two structural facts that shape everything (details in the fixtures README):
    `cluster`/`workspace` dimension → per-tenant *request* observability is impossible;
    per-tenant signals live at the workspace/APIBinding layer, and those are **aggregate counts
    by phase+shard** (like crossplane's per-GVK counts), not per-object.
-2. **The us-2 layout:** one root shard (`root-kcp`), a v0.32.1 front-proxy (already in UWM),
+2. **The cluster A layout:** one root shard (`root-kcp`), a v0.32.1 front-proxy (already in UWM),
    druid etcd (`root-0/1/2`), 10 api-syncagents (one per SCO service API), and a **legacy
    v0.31.1 `root-proxy`** (lacks the proxy metrics family — flag for decommission/upgrade).
    Cache server and virtual workspaces are embedded in the shard. Only the front-proxy is
@@ -135,7 +135,7 @@ One root shard today; the rules are written per-`job`/`pod` so added shards inhe
 ## Story 2.4 — Is a shard's storage growing unboundedly?
 
 > **As an SRE, I want stored-object counts, because unbounded growth is a slow-burn toward etcd
-> pressure. (us-2 today: `apibindings.apis.kcp.io` is the largest at 202 objects.)**
+> pressure. (cluster A today: `apibindings.apis.kcp.io` is the largest at 202 objects.)**
 
 - **Metric(s):** `apiserver_storage_objects{resource}` **[captured]**
 - **Alert:** `KcpShardStorageObjectsHigh` (warning, threshold from capacity plan)
@@ -181,7 +181,7 @@ scrape via `etcd-client-tls`) — nothing scrapes it today.** All series confirm
 
 # Capability Area 4 — Workspace / Logical-Cluster Lifecycle (the kcp differentiator)
 
-Native, aggregate **phase-count gauges** (us-2: 108 workspaces Ready, 136 logicalclusters Ready,
+Native, aggregate **phase-count gauges** (cluster A: 108 workspaces Ready, 136 logicalclusters Ready,
 8 Scheduling). Inventory and stuck-detection are real; **per-tenant attribution and a
 workspace-TTR histogram do not exist natively** — deferred, not faked.
 
@@ -204,7 +204,7 @@ workspace-TTR histogram do not exist natively** — deferred, not faked.
 > is a tenant who cannot work at all.**
 
 - **Metric(s):** `kcp_workspace_count{phase="Scheduling|Initializing|Unavailable"}` **[captured]**,
-  same for `kcp_logicalcluster_count` (us-2 shows a standing `Scheduling=8` — calibrate the
+  same for `kcp_logicalcluster_count` (cluster A shows a standing `Scheduling=8` — calibrate the
   baseline before alerting!)
 - **SLI:** count in non-ready phase, sustained
 - **Alert:** `KcpWorkspacesStuck` (non-ready count above baseline for 15m → warning, 1h → critical)
@@ -223,7 +223,7 @@ workspace-TTR histogram do not exist natively** — deferred, not faked.
 
 The API-sharing machinery — and on Stakater Cloud, **the product surface**: every SCO service
 (compute, database, netbird, …) reaches tenants as an APIExport bound into their workspaces
-(808 bindings Bound on us-2). All native, all captured.
+(808 bindings Bound on cluster A). All native, all captured.
 
 ## Story 5.1 — Are APIBindings healthy?
 
@@ -302,7 +302,7 @@ kcp's controllers run **inside the shard** as workqueues named `kcp-*` (~30 queu
 # Capability Area 7 — SCO Service Agents (api-syncagent)
 
 The 10 `services-*` syncagents publish each SCO service API into kcp — **they are how tenant
-intent reaches the underlying clusters**. Restarting frequently on us-2 (13–26 restarts/pod).
+intent reaches the underlying clusters**. Restarting frequently on cluster A (13–26 restarts/pod).
 Surface is thin but real: **[captured]** `rest_client_requests_total{code,method}`,
 `leader_election_master_status`, webhook/certwatcher counters, and — on the leading replica
 only — the controller_runtime reconcile family (`controller_runtime_reconcile_errors_total`).

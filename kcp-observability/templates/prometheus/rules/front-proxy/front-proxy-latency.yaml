@@ -22,7 +22,7 @@ spec:
                  seconds. proxy_request_duration_seconds mixes long-running watches in
                  and offers no label to exclude them, so a seconds threshold on its p95
                  is unusable: above a ~5% watch share the quantile pins to the top
-                 finite bucket permanently (eu-3: 7.6% watches -> constant 60). See
+                 finite bucket permanently (cluster B: 7.6% watches -> constant 60). See
                  values.yaml and docs/alerts-guide.md. */}}
           expr: |
             kcp:front_proxy_slow_ratio:rate5m > {{ $r.threshold }}

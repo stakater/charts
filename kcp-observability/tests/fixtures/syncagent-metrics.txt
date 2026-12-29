@@ -709,6 +709,6 @@ process_virtual_memory_max_bytes 1.8446744073709552e+19
 # TYPE rest_client_requests_total counter
 rest_client_requests_total{code="200",host="172.30.0.1:443",method="GET"} 1086
 rest_client_requests_total{code="200",host="172.30.0.1:443",method="PUT"} 4535
-rest_client_requests_total{code="200",host="dev.kcp.apps.us-2.b24jftow.stakater.cloud:443",method="GET"} 103
-rest_client_requests_total{code="200",host="root.kcp.apps.us-2.b24jftow.stakater.cloud:443",method="GET"} 86
+rest_client_requests_total{code="200",host="dev.kcp.apps.example.com:443",method="GET"} 103
+rest_client_requests_total{code="200",host="root.kcp.apps.example.com:443",method="GET"} 86
 rest_client_requests_total{code="201",host="172.30.0.1:443",method="POST"} 1

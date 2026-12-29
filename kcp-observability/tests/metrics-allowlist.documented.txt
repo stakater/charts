@@ -19,7 +19,7 @@ container_memory_working_set_bytes
 
 # --- kube-apiserver APF (Story 2.2) ---
 # Documented apiserver metric (https://kubernetes.io/docs/reference/instrumentation/metrics/).
-# ABSENT from the us-2 shard dump even though APF is active (apiserver_flowcontrol_
+# ABSENT from the cluster A shard dump even though APF is active (apiserver_flowcontrol_
 # dispatched_requests_total IS captured) — the rejected counter registers lazily on the
 # first rejection. Verify it appears under real APF pressure during deploy validation.
 apiserver_flowcontrol_rejected_requests_total

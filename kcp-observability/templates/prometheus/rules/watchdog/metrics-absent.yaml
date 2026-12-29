@@ -4,7 +4,7 @@
 # The blindness watchdog: every *Down alert is `up == 0`, which only fires while
 # targets EXIST and fail. When targets VANISH (ServiceMonitor deleted, label-selector
 # drift, relabel bug, cert rot) `up == 0` matches nothing and the platform looks green
-# because nothing is measured — this happened live on us-2 twice (20 syncagent targets
+# because nothing is measured — this happened live on cluster A twice (20 syncagent targets
 # silently dropped by a PodMonitor port bug; a preempted Failed pod producing no target).
 # One absent(up) alert per ENABLED monitor, so a deliberately disabled monitor never
 # fires it. The `target` label names the blind layer for routing/summary (absent()

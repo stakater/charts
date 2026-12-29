@@ -3,7 +3,7 @@
 # Scrapes the api-syncagents (SCO service agents) on plain-http :8085 (verified on
 # v0.5.0). The port is NOT declared in the pod spec, and every port-selection field
 # (`port`, `targetPort`, `portNumber`) generates a keep-relabel on the declared
-# container ports, so each silently drops every pod (found live on us-2: 20 syncagent
+# container ports, so each silently drops every pod (found live on cluster A: 20 syncagent
 # pods dropped). Instead: no port field at all (a port-less pod then yields exactly one
 # discovered target) and rewrite __address__ to podIP:port ourselves.
 # Each published service API runs a 2-replica agent Deployment with leader election
@@ -38,7 +38,7 @@ spec:
         # The service each agent publishes (deployment name = service API name, e.g.
         # services-compute.cloud.stakater.com) — extracted from the pod-name prefix
         # (the pods' instance label is an unhelpful hash). Gives rules/dashboards a
-        # stable per-service dimension. Two name shapes (found live on us-2): the normal
+        # stable per-service dimension. Two name shapes (found live on cluster A): the normal
         # "<deploy>-<rs-hash>-<suffix>", and 63-char-TRUNCATED names where k8s fuses the
         # hash and suffix into one 10-16 char segment (services-experimental.* pods lost
         # their service_agent label until the second alternative was added).

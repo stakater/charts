@@ -3,7 +3,7 @@
 # Counts HEALTHY members (scrape up on the etcd container) against the expected
 # cluster size. This is the only alert that can see a DEAD member: a dead etcd
 # container produces ABSENT metrics, so no metric-value alert (NoLeader, DiskSlow,
-# DBSize) can ever fire for it — proven live on us-2, where a member with a
+# DBSize) can ever fire for it — proven live on cluster A, where a member with a
 # read-only PVC sat in CreateContainerError for 3 days with quorum intact and
 # nothing fired. `or vector(0)` keeps the expr alive even when ALL members are
 # gone (count() over an empty vector is empty, not zero).

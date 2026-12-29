@@ -448,7 +448,7 @@
         "x": 16,
         "y": 10
       },
-      "description": "p95 of edge requests that completed within 60s, i.e. long-running watches EXCLUDED. Watches sit in the +Inf bucket and carry no label to filter on, so a quantile over the full bucket set pins to the top finite boundary as soon as watches pass ~5% of traffic (measured on eu-3: 7.6% watches, p95 stuck at a constant 60). The recording rule re-bases the histogram on the sub-60s population; the same eu-3 data then reads 0.048s."
+      "description": "p95 of edge requests that completed within 60s, i.e. long-running watches EXCLUDED. Watches sit in the +Inf bucket and carry no label to filter on, so a quantile over the full bucket set pins to the top finite boundary as soon as watches pass ~5% of traffic (measured on cluster B: 7.6% watches, p95 stuck at a constant 60). The recording rule re-bases the histogram on the sub-60s population; the same cluster B data then reads 0.048s."
     },
     {
       "id": 10,
@@ -1256,7 +1256,7 @@
         "x": 16,
         "y": 36
       },
-      "description": "Concurrent requests in flight per kind, and the APF rejection rate. A flat 0 rejection line is the healthy state: apiserver_flowcontrol_rejected_requests_total is a labelled counter that kcp only materialises on the FIRST rejection, so before any rejection the series does not exist at all. `or vector(0)` pins the line at 0 so an untripped APF is visually distinct from a broken scrape (verified on eu-3: 451k dispatched requests, zero rejected, series absent)."
+      "description": "Concurrent requests in flight per kind, and the APF rejection rate. A flat 0 rejection line is the healthy state: apiserver_flowcontrol_rejected_requests_total is a labelled counter that kcp only materialises on the FIRST rejection, so before any rejection the series does not exist at all. `or vector(0)` pins the line at 0 so an untripped APF is visually distinct from a broken scrape (verified on cluster B: 451k dispatched requests, zero rejected, series absent)."
     },
     {
       "id": 26,
@@ -1795,7 +1795,7 @@
         "x": 16,
         "y": 70
       },
-      "description": "Workspaces and logical clusters plotted separately so the stuck resource is named. kcp metrics are counts by phase only (no per-object identity) \u2014 to list WHICH objects are stuck, use the runbook in docs/alerts-guide.md (wildcard list of tenancy.kcp.io workspaces / core.kcp.io logicalclusters filtered to phase != Ready). Alert baselines 8 \u2014 recalibrate per cluster; us-2 has a standing logical-cluster Scheduling count (SRE finding F2). NOTE: kcp v0.32.1 count gauges are unreliable in absolute terms (verified 2026-07-16: etcd truth 33 workspaces / 36 logical clusters / 202 bindings vs metric 135/180/~800) \u2014 treat as a trend signal; the runbook in docs/alerts-guide.md gives etcd truth."
+      "description": "Workspaces and logical clusters plotted separately so the stuck resource is named. kcp metrics are counts by phase only (no per-object identity) \u2014 to list WHICH objects are stuck, use the runbook in docs/alerts-guide.md (wildcard list of tenancy.kcp.io workspaces / core.kcp.io logicalclusters filtered to phase != Ready). Alert baselines 8 \u2014 recalibrate per cluster; cluster A has a standing logical-cluster Scheduling count (SRE finding F2). NOTE: kcp v0.32.1 count gauges are unreliable in absolute terms (verified 2026-07-16: etcd truth 33 workspaces / 36 logical clusters / 202 bindings vs metric 135/180/~800) \u2014 treat as a trend signal; the runbook in docs/alerts-guide.md gives etcd truth."
     },
     {
       "id": 38,
@@ -1990,7 +1990,7 @@
         "x": 0,
         "y": 87
       },
-      "description": "APIExport conditions by shard and status. Only IdentityValid has been observed on us-2 (kcp v0.32.1) \u2014 VirtualWorkspaceURLsReady appears in no capture; its absence from the table is expected, not data loss."
+      "description": "APIExport conditions by shard and status. Only IdentityValid has been observed on cluster A (kcp v0.32.1) \u2014 VirtualWorkspaceURLsReady appears in no capture; its absence from the table is expected, not data loss."
     },
     {
       "id": 43,
@@ -2552,7 +2552,7 @@
         "x": 16,
         "y": 122
       },
-      "description": "Syncagents have a standing restart baseline on us-2 \u2014 investigate separately."
+      "description": "Syncagents have a standing restart baseline on cluster A \u2014 investigate separately."
     },
     {
       "id": 55,

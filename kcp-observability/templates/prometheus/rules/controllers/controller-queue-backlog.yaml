@@ -17,7 +17,7 @@ spec:
       rules:
         - alert: KcpControllerQueueBacklog
           # min across replicas is load-bearing: the non-leader replica never runs
-          # workers, so its queues grow unboundedly (seen live on us-2 — follower at
+          # workers, so its queues grow unboundedly (seen live on cluster A — follower at
           # 202 while the leader sat at 0). The min is the leader's actively-drained
           # depth. Known blind spot: a backlogged leader is masked while a replica
           # restarts (its fresh queues read ~0) — accepted over a permanent false page.

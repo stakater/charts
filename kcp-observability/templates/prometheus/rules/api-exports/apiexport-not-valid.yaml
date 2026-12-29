@@ -17,7 +17,7 @@ spec:
       rules:
         - alert: KcpAPIExportNotValid
           {{- /* Only IdentityValid: kcp v0.32.1 never emits VirtualWorkspaceURLsReady
-                 (verified live on us-2, 2026-07-16 — 15 exports, IdentityValid only).
+                 (verified live on cluster A, 2026-07-16 — 15 exports, IdentityValid only).
                  Re-add it here if a later kcp version is observed emitting it. */}}
           expr: |
             {{- /* max over replicas: only the controller-leader has the full index (per-replica gauges disagree) */}}
