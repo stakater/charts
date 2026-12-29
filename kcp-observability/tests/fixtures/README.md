@@ -84,8 +84,11 @@ virtual-workspace deployments exist on us-2 (embedded in the shard).
   `etcd_server_quota_backend_bytes`, `etcd_disk_wal_fsync_duration_seconds_bucket`,
   `etcd_disk_backend_commit_duration_seconds_bucket`.
 - **api-syncagent** (:8085) exposes only `rest_client_requests_total`,
-  `leader_election_master_status`, certwatcher + webhook-panic counters, go/process. **No
-  reconcile/workqueue families** — syncagent observability is limited to up/leader/client-errors.
+  `leader_election_master_status`, certwatcher + webhook-panic counters, go/process — and,
+  **on the leading replica only**, the controller_runtime reconcile family
+  (`controller_runtime_reconcile_total{controller,result}`,
+  `controller_runtime_reconcile_errors_total{controller}`; see the re-capture in the table
+  above). Standby replicas never register it.
 - **`root-proxy` is a legacy v0.31.1 front-proxy** without the `proxy_request_duration` family.
   Flag for decommission or upgrade; the chart targets the v0.32.1 `frontproxy-front-proxy`.
 

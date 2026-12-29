@@ -153,10 +153,12 @@ prometheus:
         for: 15m
         severity: warning
         # Edge 401s (failed authentication) per second, summed over the front-proxy.
-        # Placeholder: calibrate from the dashboard's edge "requests by code" panel on a
-        # live cluster before relying on it (fixture: 1 x 401 in the capture's lifetime).
+        # A GUESS, not a measurement: the capture holds 1 x 401 in its lifetime (baseline
+        # ~0), and a few clients retrying a stale credential with backoff sum to well
+        # under 1 req/s, so the default sits low and the 15m `for` filters blips.
+        # Calibrate from the dashboard's edge "requests by code" panel before relying on it.
         # 403s are NOT counted — RBAC denials are a standing, normal edge volume.
-        threshold: 1
+        threshold: 0.05
     # Area 2 — shard apiserver
     shard:
       down:
@@ -298,13 +300,17 @@ prometheus:
         for: 15m
         severity: warning
         threshold: 0.05
-      # Any sustained 401/403 from kcp or the workload cluster: an expired/rotated client
-      # certificate held in memory, or revoked RBAC. The agent stays up and leading, so
-      # `down` cannot see it. A healthy agent sends none, hence no threshold.
+      # Any sustained 401/403 from kcp or the workload cluster. The agent stays up and
+      # leading, so `down` cannot see it. A healthy agent sends none, hence no threshold.
+      # One alertname, split by code:
+      #   401 (credential no longer accepted, e.g. an expired client certificate held in
+      #        memory; restarting the agent fixes it) -> severity
+      #   403 (authenticated but RBAC-denied; restarting does not help) -> forbiddenSeverity
       unauthorized:
         enabled: true
         for: 10m
         severity: critical
+        forbiddenSeverity: warning
       # Sustained reconcile errors per service and controller (leader-only counter).
       reconcileErrors:
         enabled: true

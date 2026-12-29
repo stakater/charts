@@ -1,7 +1,10 @@
 {{- $r := .Values.prometheus.rules.syncAgents.reconcileErrors }}
 {{- if and ($r) ($r.enabled) }}
 {{- /* controller_runtime_reconcile_errors_total registers on the LEADING replica only
-       (tests/fixtures/README.md), so standby replicas contribute no series. */}}
+       (tests/fixtures/README.md, syncagent fixture row), so standby replicas
+       contribute no series. controller-runtime also counts optimistic-lock conflicts
+       as errors; the sustained `for` is what keeps a conflict storm from paging —
+       calibrate it against the dashboard reconcile-errors panel. */}}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -26,5 +29,5 @@ spec:
             rulesgroup: kcp
           annotations:
             summary: "SCO service agent {{`{{ $labels.service_agent }}`}} controller {{`{{ $labels.controller }}`}} keeps failing reconciles"
-            description: "The agent has returned reconcile errors for 30m: some of this service's objects are not syncing between kcp and the workload cluster. Read the leading agent's logs for the failing objects. The counter exists on the leading replica only."
+            description: "The agent keeps returning reconcile errors: some of this service's objects are not syncing between kcp and the workload cluster. Read the leading agent's logs for the failing objects. The counter exists on the leading replica only."
 {{- end }}

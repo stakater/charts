@@ -304,7 +304,8 @@ kcp's controllers run **inside the shard** as workqueues named `kcp-*` (~30 queu
 The 10 `services-*` syncagents publish each SCO service API into kcp — **they are how tenant
 intent reaches the underlying clusters**. Restarting frequently on us-2 (13–26 restarts/pod).
 Surface is thin but real: **[captured]** `rest_client_requests_total{code,method}`,
-`leader_election_master_status`, webhook/certwatcher counters. No reconcile/workqueue families.
+`leader_election_master_status`, webhook/certwatcher counters, and — on the leading replica
+only — the controller_runtime reconcile family (`controller_runtime_reconcile_errors_total`).
 **Requires the chart's syncagent PodMonitor (:8085, http).**
 
 ## Story 7.1 — Is each service agent up, leading, and talking to kcp?
@@ -317,8 +318,8 @@ Surface is thin but real: **[captured]** `rest_client_requests_total{code,method
 - **SLI:** per service: an agent up and leading; client 5xx ratio; no 401/403; no sustained
   reconcile errors
 - **Alert:** `KcpSyncAgentDown` (no leader for a service → critical);
-  `KcpSyncAgentClientErrors` (5xx/transport → warning); `KcpSyncAgentUnauthorized` (any
-  sustained 401/403 → critical — an agent holding an expired client certificate stays up and
+  `KcpSyncAgentClientErrors` (5xx/transport → warning); `KcpSyncAgentUnauthorized` (sustained
+  401 → critical, 403 → warning, labelled by `host`/`code` — an agent holding an expired client certificate stays up and
   leading, so neither of the first two can see it; seen live on a production cluster);
   `KcpSyncAgentReconcileErrors` (`controller_runtime_reconcile_errors_total` **[captured,
   leader only]** → warning)
