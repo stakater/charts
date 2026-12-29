@@ -1,0 +1,30 @@
+{{- $r := .Values.prometheus.rules.syncAgents.reconcileErrors }}
+{{- if and ($r) ($r.enabled) }}
+{{- /* controller_runtime_reconcile_errors_total registers on the LEADING replica only
+       (tests/fixtures/README.md), so standby replicas contribute no series. */}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "kcp-observability.fullname" . }}-syncagent-reconcile-errors
+  namespace: {{ include "kcp-observability.namespace" . }}
+  labels:
+    role: alert-rules
+    {{- include "kcp-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: kcp.syncagents
+      rules:
+        - alert: KcpSyncAgentReconcileErrors
+          expr: |
+            sum by (service_agent, controller) (rate(controller_runtime_reconcile_errors_total{job=~"{{ .Values.kcp.syncAgent.job }}"}[15m])) > 0
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: kcp
+          annotations:
+            summary: "SCO service agent {{`{{ $labels.service_agent }}`}} controller {{`{{ $labels.controller }}`}} keeps failing reconciles"
+            description: "The agent has returned reconcile errors for 30m: some of this service's objects are not syncing between kcp and the workload cluster. Read the leading agent's logs for the failing objects. The counter exists on the leading replica only."
+{{- end }}

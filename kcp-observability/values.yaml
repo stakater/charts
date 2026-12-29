@@ -148,6 +148,15 @@ prometheus:
         # A ratio taken *within* the sub-60s population is immune to the watch mix.
         # eu-3 standing value: 0.
         threshold: 0.05
+      authFailures:
+        enabled: true
+        for: 15m
+        severity: warning
+        # Edge 401s (failed authentication) per second, summed over the front-proxy.
+        # Placeholder: calibrate from the dashboard's edge "requests by code" panel on a
+        # live cluster before relying on it (fixture: 1 x 401 in the capture's lifetime).
+        # 403s are NOT counted — RBAC denials are a standing, normal edge volume.
+        threshold: 1
     # Area 2 — shard apiserver
     shard:
       down:
@@ -283,11 +292,24 @@ prometheus:
         enabled: true
         for: 5m
         severity: critical
+      # 5xx / transport errors only — 401/403 are `unauthorized` below.
       clientErrors:
         enabled: true
         for: 15m
         severity: warning
         threshold: 0.05
+      # Any sustained 401/403 from kcp or the workload cluster: an expired/rotated client
+      # certificate held in memory, or revoked RBAC. The agent stays up and leading, so
+      # `down` cannot see it. A healthy agent sends none, hence no threshold.
+      unauthorized:
+        enabled: true
+        for: 10m
+        severity: critical
+      # Sustained reconcile errors per service and controller (leader-only counter).
+      reconcileErrors:
+        enabled: true
+        for: 30m
+        severity: warning
     # Area 8 — footprint
     footprint:
       podRestarting:

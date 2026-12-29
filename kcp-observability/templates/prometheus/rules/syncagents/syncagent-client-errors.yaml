@@ -24,5 +24,5 @@ spec:
             rulesgroup: kcp
           annotations:
             summary: "SCO service agent {{`{{ $labels.service_agent }}`}} client error ratio at {{`{{ $value | humanizePercentage }}`}}"
-            description: "The agent is failing to talk to kcp or the workload cluster; syncing degrades silently."
+            description: "The agent's calls to kcp or the workload cluster are failing with 5xx or transport errors; syncing degrades silently. 401/403 rejections are reported by KcpSyncAgentUnauthorized instead."
 {{- end }}
