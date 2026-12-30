@@ -311,11 +311,18 @@ prometheus:
         for: 10m
         severity: critical
         forbiddenSeverity: warning
-      # Sustained reconcile errors per service and controller (leader-only counter).
+      # Sustained reconcile failure per service and controller (leader-only counters).
+      # Fires only when BOTH hold for `for`: errors are more than `ratio` of all
+      # reconciles AND more than `minRate` errors/s. A single object retried with
+      # backoff (seen live: ~0.004/s, ratio ~100%) stays under minRate; a busy
+      # controller retrying conflicts stays under ratio. Calibrate on the dashboard's
+      # reconcile-errors panel.
       reconcileErrors:
         enabled: true
         for: 30m
         severity: warning
+        ratio: 0.5
+        minRate: 0.01
     # Area 8 — footprint
     footprint:
       podRestarting:
