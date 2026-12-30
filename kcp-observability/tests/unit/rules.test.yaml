@@ -933,15 +933,26 @@ tests:
         alertname: KcpSyncAgentUnauthorized
         exp_alerts: []
 
-  # Reconcile errors on the leader's sync controller. At 20m the errors have held
-  # ~19m, shorter than `for: 30m` -> still pending; at 45m -> warning, per service
-  # and controller. The fixture's other controllers sit at 0 and stay quiet.
+  # Reconcile errors fire on a sustained error RATIO per (service_agent, controller),
+  # with a minimum absolute error rate (defaults: ratio > 0.5, rate > 0.01/s).
+  # controller_runtime_reconcile_total{result} counts every reconcile (error,
+  # requeue, requeue_after, success), so it is the denominator.
+  #
+  # Mostly failing: 0.1 errors/s of 0.12 reconciles/s (83%). At 20m the condition
+  # has held ~19m, shorter than `for: 30m` -> pending; at 45m -> warning. The
+  # fixture's other controller sits at 0 and stays quiet.
   - interval: 1m
     input_series:
       - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", pod="services-compute-x"}'
-        values: '0+2x60'
+        values: '0+6x60'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", result="error", pod="services-compute-x"}'
+        values: '0+6x60'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", result="success", pod="services-compute-x"}'
+        values: '0+1.2x60'
       - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-apiexport", pod="services-compute-x"}'
         values: '0x60'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-apiexport", result="success", pod="services-compute-x"}'
+        values: '0+1x60'
     alert_rule_test:
       - eval_time: 20m
         alertname: KcpSyncAgentReconcileErrors
@@ -955,19 +966,57 @@ tests:
               service_agent: services-compute.example.com
               controller: syncagent-sync
             exp_annotations:
-              summary: "SCO service agent services-compute.example.com controller syncagent-sync keeps failing reconciles"
-              description: "The agent keeps returning reconcile errors: some of this service's objects are not syncing between kcp and the workload cluster. Read the leading agent's logs for the failing objects. The counter exists on the leading replica only."
+              summary: "SCO service agent services-compute.example.com controller syncagent-sync fails 83.33% of reconciles"
+              description: "Most of this controller's reconciles have been failing for a sustained period: this service's objects are not syncing between kcp and the workload cluster. Read the leading agent's logs for the failing objects. The counters exist on the leading replica only."
 
-  # A 5-minute burst of reconcile errors that then stops (a transient conflict
-  # storm): the 15m window keeps the condition true until ~20m, still shorter than
-  # `for` -> never fires (checked mid-window and after); an all-zero healthy agent
-  # -> never fires.
+  # The trickle seen live: one leftover reference fails the same way 176 times in
+  # 12h (~0.004 errors/s). The controller is otherwise idle, so the RATIO is 100% —
+  # only the minimum-rate floor keeps it quiet, for the whole hour.
   - interval: 1m
     input_series:
       - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", pod="services-compute-x"}'
-        values: '0+2x5 10x55'
+        values: '0+0.24x90'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", result="error", pod="services-compute-x"}'
+        values: '0+0.24x90'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: KcpSyncAgentReconcileErrors
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: KcpSyncAgentReconcileErrors
+        exp_alerts: []
+
+  # A busy controller with a steady 0.1 errors/s, above the floor, but only 9% of
+  # 1.1 reconciles/s (conflict requeues on a large sync) -> quiet: the RATIO gate.
+  # And an error-free healthy agent -> quiet.
+  - interval: 1m
+    input_series:
+      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", pod="services-compute-x"}'
+        values: '0+6x60'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", result="error", pod="services-compute-x"}'
+        values: '0+6x60'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", result="success", pod="services-compute-x"}'
+        values: '0+60x60'
       - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-storage.example.com", controller="syncagent-sync", pod="services-storage-x"}'
         values: '0x60'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-storage.example.com", controller="syncagent-sync", result="success", pod="services-storage-x"}'
+        values: '0+30x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: KcpSyncAgentReconcileErrors
+        exp_alerts: []
+
+  # A 5-minute burst where every reconcile fails, then recovery: the 15m window keeps
+  # the condition true until ~20m, shorter than `for` -> never fires (checked
+  # mid-window and after).
+  - interval: 1m
+    input_series:
+      - series: 'controller_runtime_reconcile_errors_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", pod="services-compute-x"}'
+        values: '0+6x5 30x55'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", result="error", pod="services-compute-x"}'
+        values: '0+6x5 30x55'
+      - series: 'controller_runtime_reconcile_total{job="kcp-syncagent", service_agent="services-compute.example.com", controller="syncagent-sync", result="success", pod="services-compute-x"}'
+        values: '0x5 0+6x55'
     alert_rule_test:
       - eval_time: 15m
         alertname: KcpSyncAgentReconcileErrors

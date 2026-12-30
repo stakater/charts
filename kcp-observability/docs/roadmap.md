@@ -321,8 +321,8 @@ only — the controller_runtime reconcile family (`controller_runtime_reconcile_
   `KcpSyncAgentClientErrors` (5xx/transport → warning); `KcpSyncAgentUnauthorized` (sustained
   401 → critical, 403 → warning, labelled by `host`/`code` — an agent holding an expired client certificate stays up and
   leading, so neither of the first two can see it; seen live on a production cluster);
-  `KcpSyncAgentReconcileErrors` (`controller_runtime_reconcile_errors_total` **[captured,
-  leader only]** → warning)
+  `KcpSyncAgentReconcileErrors` (error share of `controller_runtime_reconcile_total` above a
+  ratio **and** an absolute error-rate floor, **[captured, leader only]** → warning)
 - **Dashboard:** per-service agent matrix (up / leader / client errors / restarts)
 
 ---
