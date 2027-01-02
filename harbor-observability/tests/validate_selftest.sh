@@ -128,7 +128,7 @@ mutate "control: the chart as committed passes" green "true"
 # --- the staleness guards (layers 2 and 3) -------------------------------------
 
 mutate "appVersion bumped without recapturing the fixtures" red \
-  "sed -i '' 's/^appVersion: \"2.16.0\"/appVersion: \"2.17.0\"/' Chart.yaml" \
+  "python3 -c \"import pathlib,re; p=pathlib.Path('Chart.yaml'); p.write_text(re.sub(r'^appVersion:.*$', 'appVersion: \\\"2.17.0\\\"', p.read_text(), flags=re.M))\"" \
   "VERSION DRIFT"
 
 mutate "captured allowlist hand-edited to smuggle in a metric" red \
