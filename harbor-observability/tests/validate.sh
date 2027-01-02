@@ -8,10 +8,13 @@
 #   2.  STALENESS: captured allowlist + label-value triples match tests/fixtures/
 #   3.  STALENESS: the fixtures' harbor_version matches Chart.yaml appVersion
 #   4.  promtool check rules   — the PromQL parses
-#   5.  promtool test rules    — every alert FIRES AND RESOLVES on synthetic series
+#   5.  promtool test rules    — every alert fires when it should, stays quiet
+#                               before its `for`, and (for the pull/health/probe
+#                               alerts) resolves when the condition clears
 #   6.  metric reality         — every metric name AND LABEL VALUE is captured or cited
 #   7.  alert hygiene          — for/min-volume/no-4xx/namespace-joins/no-rate-on-gauges
-#   8.  dashboard JSON         — valid, unique panel ids, every query parses, datasource bound
+#   8.  dashboard JSON         — valid, unique panel ids, every panel/annotation/
+#                               variable query parses, datasource bound
 #   9.  grafana instanceSelector override REPLACES the default
 #   10. kubeconform -strict    — every rendered object validates against a vendored schema
 #
@@ -43,6 +46,11 @@ ALL_FLAGS=(
   # KSM is not on every cluster. They still must render, validate and be tested.
   --set prometheus.rules.harbor.registryMemoryHigh.enabled=true
   --set prometheus.rules.harbor.degradedRedundancy.enabled=true
+  # jobNoSuccess is inert until the operator names the job types it expects to
+  # run (see values.yaml); declare one so the rule is still rendered, checked
+  # and unit-tested rather than going unvalidated.
+  --set prometheus.rules.harbor.jobNoSuccess.enabled=true
+  --set prometheus.rules.harbor.jobNoSuccess.types=REPLICATION
 )
 
 run_promtool() {
@@ -77,10 +85,12 @@ step "2. STALENESS: captured allowlist + label-value triples are in sync with te
 # an allowlist by hand to make a rule pass, this catches it.
 cp "${T}/metrics-allowlist.captured.txt" "${RENDER_DIR}/names.before"
 cp "${T}/label-values.captured.txt"      "${RENDER_DIR}/triples.before"
+cp "${T}/metric-types.captured.txt"      "${RENDER_DIR}/types.before"
 "${T}/generate-allowlist.sh" >/dev/null
 ok=1
 diff -q "${RENDER_DIR}/names.before"   "${T}/metrics-allowlist.captured.txt" >/dev/null || ok=0
 diff -q "${RENDER_DIR}/triples.before" "${T}/label-values.captured.txt"      >/dev/null || ok=0
+diff -q "${RENDER_DIR}/types.before"   "${T}/metric-types.captured.txt"      >/dev/null || ok=0
 if [ "$ok" = 0 ]; then
   red "metrics-allowlist.captured.txt / label-values.captured.txt are OUT OF SYNC with tests/fixtures/."
   red "They are generated, not hand-written. Run ./tests/generate-allowlist.sh and commit the result."
@@ -148,7 +158,7 @@ if [ "$N_RULES" -gt 0 ]; then
   step "4. promtool check rules"
   run_promtool check rules "${P}/tests/.rendered/rules.yaml"
 
-  step "5. promtool test rules (every alert fires AND resolves)"
+  step "5. promtool test rules (fires when it should, quiet before `for`)"
   run_promtool test rules "${P}/tests/unit/rules.test.yaml"
 
   # Every shipped alert must appear in the unit tests. Without this, adding a
@@ -205,15 +215,21 @@ step "6b. the metric gate itself still catches a wrong label value"
 
 if [ "$N_RULES" -gt 0 ]; then
 step "7. alert hygiene — the cross-cutting rules from docs/roadmap.md"
-python3 - "${RENDER_DIR}/rules.yaml" <<'PY'
+python3 - "${RENDER_DIR}/rules.yaml" "${T}/metric-types.captured.txt" <<'PY'
 import re, sys, yaml
 rules = yaml.safe_load(open(sys.argv[1])) or {}
 fail = []
-# Gauges that rate()/increase() must never be applied to. The first two carry
-# counter-shaped names and trap everyone; the third is a plain gauge whose
-# "how many artifacts appeared" reading needs delta().
-GAUGES = ("harbor_task_scheduled_total", "harbor_artifact_pulled",
-          "harbor_project_artifact_total")
+# Which metrics are gauges comes from the FIXTURES' own `# TYPE` lines, not from
+# a hand-written list. The previous version named three gauges, so rate() on any
+# of the other 53 the fixtures declare — harbor_up, harbor_task_queue_size,
+# harbor_project_quota_usage_byte — sailed straight through, with the evidence
+# sitting two directories away.
+GAUGES = {line.split()[0] for line in open(sys.argv[2])
+          if not line.startswith("#") and line.strip()
+          and line.split()[1] == "gauge"}
+if not GAUGES:
+    print("  no gauge types loaded — this guard would pass vacuously")
+    sys.exit(1)
 n = 0
 for g in rules.get("groups") or []:
     for r in g["rules"]:
@@ -243,9 +259,9 @@ for g in rules.get("groups") or []:
                         f"add `and sum(rate(...)) > <min>`, or a quiet registry reads "
                         f"100% off a single error")
         for gauge in GAUGES:
-            if re.search(rf'(rate|increase)\s*\(\s*{gauge}', expr):
-                fail.append(f"{name}: rate()/increase() on {gauge}, which is a GAUGE despite "
-                            f"its _total name — use delta() or the raw value")
+            if re.search(rf'\b(?:rate|irate|increase)\s*\(\s*{re.escape(gauge)}\b', expr):
+                fail.append(f"{name}: rate()/increase() on {gauge}, which the fixtures "
+                            f"declare a GAUGE — use delta(), changes() or the raw value")
         # A join without namespace breaks when two Harbors are visible.
         for m in re.finditer(r'\bon\s*\(([^)]*)\)', expr):
             if "namespace" not in m.group(1):
@@ -272,7 +288,7 @@ if [ -f "$DASH" ]; then
   DUP=$(jq '[.. | objects | select(has("gridPos")) | .id] | (length) as $n | (unique|length) as $u | $n-$u' "$DASH")
   [ "$DUP" = "0" ] && green "valid JSON, panel ids unique" || { red "duplicate panel ids"; exit 1; }
 
-  step "8b. every panel query parses as PromQL"
+  step "8b. every panel, annotation and variable query parses as PromQL"
   python3 - "$DASH" "${RENDER_DIR}/dash-exprs.yaml" <<'PY'
 import json, sys
 exprs = []
@@ -282,7 +298,22 @@ def walk(panels):
             if t.get("expr"):
                 exprs.append(t["expr"])
         walk(p.get("panels"))
-walk(json.load(open(sys.argv[1])).get("panels", []))
+model = json.load(open(sys.argv[1]))
+walk(model.get("panels", []))
+# Annotations and template-variable queries are PromQL too, and nothing used to
+# check them — which is exactly where the one broken query lived: a
+# `changes(harbor_system_info[1h])` version annotation that can never fire,
+# because an info metric's value is always 1 and the version is in a label.
+for a in (model.get("annotations", {}) or {}).get("list", []) or []:
+    if a.get("expr"):
+        exprs.append(a["expr"])
+for v in (model.get("templating", {}) or {}).get("list", []) or []:
+    q = v.get("query")
+    if isinstance(q, str) and q.startswith("label_values("):
+        # label_values(<promql>, <label>) — check the inner selector.
+        inner = q[len("label_values("):q.rfind(",")]
+        if inner.strip():
+            exprs.append(inner)
 rules = "\n".join(f"    - record: dash_{i}\n      expr: |\n        {e}" for i, e in enumerate(exprs))
 open(sys.argv[2], "w").write("groups:\n  - name: dashboard.exprs\n    rules:\n" + rules + "\n")
 print(f"  extracted {len(exprs)} panel queries")

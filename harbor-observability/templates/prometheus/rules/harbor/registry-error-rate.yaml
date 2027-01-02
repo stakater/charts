@@ -24,12 +24,12 @@ spec:
         - alert: HarborRegistryErrorRate
           expr: |
             (
-              sum(rate(registry_http_requests_total{handler=~"blob|manifest",code=~"5.."}[5m]))
+              sum(rate(registry_http_requests_total{handler=~"blob|manifest",method=~"get|head",code=~"5.."}[5m]))
               /
-              sum(rate(registry_http_requests_total{handler=~"blob|manifest"}[5m]))
+              sum(rate(registry_http_requests_total{handler=~"blob|manifest",method=~"get|head"}[5m]))
             ) > {{ $r.threshold }}
             and
-            sum(rate(registry_http_requests_total{handler=~"blob|manifest"}[5m])) > {{ .Values.prometheus.rules.minRatePerSecond }}
+            sum(rate(registry_http_requests_total{handler=~"blob|manifest",method=~"get|head"}[5m])) > {{ .Values.prometheus.rules.minRatePerSecond }}
           for: {{ $r.for }}
           labels:
             severity: {{ $r.severity }}

@@ -27,10 +27,16 @@ spec:
         # max is whatever the slowest admin call happens to be — GetPing (277
         # samples in the capture) and GetHealth are internal probes that
         # otherwise dominate.
+        #
+        # v2_manifest ONLY. `v2_.*` also covers v2_blob and v2_blob_upload, and
+        # with disableRedirect that duration IS the byte-transfer time — so the
+        # rule paged on a customer pulling a large layer over a slow link, which
+        # is the exact thing story 1.2 refuses to alert on. The manifest
+        # operation is the metadata-and-token path this alert is named for.
         - alert: HarborCoreSlow
           expr: |
             max by (operation) (
-              harbor_core_http_request_duration_seconds{operation=~"v2_.*",quantile="0.9"}
+              harbor_core_http_request_duration_seconds{operation="v2_manifest",quantile="0.9"}
             ) > {{ $r.thresholdSeconds }}
           for: {{ $r.for }}
           labels:

@@ -6,7 +6,7 @@ unit test written beside it** — while matching no production series, forever, 
 anywhere reporting a fault. Every selector in this chart is pinned to one Harbor release, so
 the tests have to fail loudly when that pinning goes stale.
 
-Jira: the internal backlog, in the internal backlog.
+Tracked in the internal backlog.
 
 ## Run them
 
@@ -28,7 +28,7 @@ and no network are needed.
 | 2 | **Staleness:** allowlists match `fixtures/` | Someone hand-editing an allowlist to make a rule pass |
 | 3 | **Staleness:** captured `harbor_version` matches `Chart.yaml` `appVersion` | A Harbor bump that silently invalidates every selector |
 | 4 | `promtool check rules` | PromQL that does not parse |
-| 5 | `promtool test rules` | An alert whose arithmetic is wrong — every alert must fire *and resolve* |
+| 5 | `promtool test rules` | An alert whose arithmetic is wrong. Every alert is asserted to fire on its failure and to stay quiet before its `for`; a subset is also asserted to **resolve** (see below) |
 | 5b | Every shipped alert has a unit test | A rule added without a test; the suite would still pass |
 | 6 | **Metric reality:** every metric name *and label value* is captured or cited | `status="failed"`, `driver="s3"`, `method="GET"` on the registry — the silent no-ops |
 | 6b | The metric gate's own self-check | A gate that has regressed into passing everything |
@@ -39,6 +39,18 @@ and no network are needed.
 
 Layers 4, 5, 7 and 8 report "nothing to check" while `docs/roadmap.md`'s stories are still
 Draft and no rules exist. That is expected — and it is why `validate_selftest.sh` exists.
+
+## Resolution is only partly tested — read this before trusting "green"
+
+Every alert has a firing assertion and a quiet-before-`for` assertion. Only
+`HarborComponentDown`, `HarborPullErrorRate` and `HarborUnreachable` are additionally
+asserted to **resolve** once the condition clears.
+
+That matters: a rule mutated to latch — `… or on() vector(1)`, `max_over_time(...)` — would
+still pass for the other 21. Earlier versions of this file and of `validate.sh` claimed
+"every alert fires AND resolves", which was simply untrue; the claim has been corrected
+rather than the gap papered over. Extending resolution coverage to all 24 is tracked in the
+internal backlog.
 
 ## Why there are two self-tests
 

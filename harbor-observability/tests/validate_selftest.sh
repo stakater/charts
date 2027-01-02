@@ -57,42 +57,62 @@ write_rule() {
   } > templates/prometheus/rules/harbor/selftest.yaml
 }
 
-# mutate <description> <expected: red|green> <shell to run inside the chart copy>
+# mutate <description> <expected: red|green> <setup> [expected-reason-regex]
+#
+# A non-zero exit is NOT enough, and assuming it was is the bug that made the
+# first version of this harness worthless: declare_test REPLACED the unit-test
+# file, so layer 5b failed on the 24 real alerts having no test — long before
+# the guard under test ever ran. Ten cases went red for the same wrong reason
+# and "proved" nothing about the 4xx, gauge, join, for or label-value guards.
+# A red case must now also say WHY, and the reason must match.
 mutate() {
-  local desc=$1 want=$2 body=$3
+  local desc=$1 want=$2 body=$3 reason=${4-}
   rm -rf "$WORK/chart"
   cp -R "$SRC" "$WORK/chart"
   ( cd "$WORK/chart" && eval "$body" ) || { printf '  SETUP FAILED %s\n' "$desc"; fails=$((fails+1)); return; }
   local out got
   out=$("$WORK/chart/tests/validate.sh" 2>&1)
   got=$?
-  if [ "$want" = red ] && [ "$got" -eq 0 ]; then
+  if [ "$want" = green ]; then
+    if [ "$got" -ne 0 ]; then
+      printf '  \033[31mFAIL\033[0m %s — validate.sh failed but should have passed\n' "$desc"
+      printf '%s\n' "$out" | tail -15
+      fails=$((fails+1))
+    else
+      printf '  \033[32mok\033[0m   %s\n' "$desc"
+      pass_n=$((pass_n+1))
+    fi
+    return
+  fi
+  if [ "$got" -eq 0 ]; then
     printf '  \033[31mFAIL\033[0m %s — validate.sh PASSED but should have failed\n' "$desc"
     fails=$((fails+1))
-  elif [ "$want" = green ] && [ "$got" -ne 0 ]; then
-    printf '  \033[31mFAIL\033[0m %s — validate.sh failed but should have passed\n' "$desc"
-    printf '%s\n' "$out" | tail -15
-    fails=$((fails+1))
-  else
-    printf '  \033[32mok\033[0m   %s\n' "$desc"
-    pass_n=$((pass_n+1))
+    return
   fi
+  if [ -n "$reason" ] && ! printf '%s' "$out" | grep -qE "$reason"; then
+    printf '  \033[31mFAIL\033[0m %s — red for the WRONG REASON (nothing matched /%s/)\n' "$desc" "$reason"
+    printf '%s\n' "$out" | grep -nE "FAILED|UNKNOWN|HYGIENE|OUT OF SYNC|DRIFT|NO UNIT TEST|MATCHES NOTHING" | head -5
+    fails=$((fails+1))
+    return
+  fi
+  printf '  \033[32mok\033[0m   %s\n' "$desc"
+  pass_n=$((pass_n+1))
 }
 
-# Declare the alert in the unit tests so layer 5b is not what fails.
+# Declare the synthetic alert in the unit tests by APPENDING to the real file.
+# Replacing it strips the 24 shipped alerts of their coverage, so layer 5b
+# fails first and every later guard goes unexercised — see mutate() above.
 declare_test() {
   local alert=$1
-  cat > tests/unit/rules.test.yaml <<YAML
-rule_files:
-  - ../.rendered/rules.yaml
-evaluation_interval: 1m
-tests:
+  cat >> tests/unit/rules.test.yaml <<YAML
+
   - interval: 1m
+    name: "selftest harness: $alert"
     input_series:
-      - series: 'up'
-        values: '0+0x20'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x20'
     alert_rule_test:
-      - eval_time: 10m
+      - eval_time: 3m
         alertname: $alert
         exp_alerts: []
 YAML
@@ -108,77 +128,84 @@ mutate "control: the chart as committed passes" green "true"
 # --- the staleness guards (layers 2 and 3) -------------------------------------
 
 mutate "appVersion bumped without recapturing the fixtures" red \
-  "sed -i '' 's/^appVersion: \"2.16.0\"/appVersion: \"2.17.0\"/' Chart.yaml"
+  "sed -i '' 's/^appVersion: \"2.16.0\"/appVersion: \"2.17.0\"/' Chart.yaml" \
+  "VERSION DRIFT"
 
 mutate "captured allowlist hand-edited to smuggle in a metric" red \
-  "echo 'harbor_invented_metric' >> tests/metrics-allowlist.captured.txt"
+  "echo 'harbor_invented_metric' >> tests/metrics-allowlist.captured.txt" \
+  "OUT OF SYNC"
 
 mutate "captured label-value triples hand-edited" red \
-  "echo 'harbor_up component=invented' >> tests/label-values.captured.txt"
+  "echo 'harbor_up component=invented' >> tests/label-values.captured.txt" \
+  "OUT OF SYNC"
+
+mutate "captured metric types hand-edited" red \
+  "echo 'harbor_up counter' >> tests/metric-types.captured.txt" \
+  "OUT OF SYNC"
 
 mutate "a fixture deleted (allowlist no longer matches)" red \
-  "rm tests/fixtures/jobservice-metrics.txt"
+  "rm tests/fixtures/jobservice-metrics.txt" \
+  "OUT OF SYNC|no harbor_version found"
 
-# --- the metric-reality gate (layer 6) ----------------------------------------
-# These are the exact traps the capture uncovered.
+# ---- synthetic-rule mutations -------------------------------------------
+# Each writes ONE rule into a copy of the chart and expects validate.sh to go
+# red FOR THAT RULE'S REASON. The expression is passed through a variable
+# rather than squeezed through nested quotes: the earlier inline form put
+# literal backslashes into the PromQL, which nothing noticed because the cases
+# were going red for an unrelated reason anyway.
+rule_case() { # <description> <reason-regex> <alert> <expr> [for-clause]
+  local desc=$1 reason=$2
+  SELFTEST_ALERT=$3 SELFTEST_EXPR=$4 SELFTEST_FOR=${5-'for: 5m'} \
+    mutate "$desc" red \
+      'write_rule "$SELFTEST_ALERT" "$SELFTEST_EXPR" "$SELFTEST_FOR"; declare_test "$SELFTEST_ALERT"' \
+      "$reason"
+}
 
-mutate 'rule selects status="failed" (Harbor emits "fail")' red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'harbor_jobservice_task_total{status=\\\"failed\\\"} > 0'; \
-   declare_test HarborSelftest"
+# The label-value traps the capture uncovered. Each of these renders, lints and
+# parses, and matches no production series, forever.
+rule_case 'rejects status="failed" (Harbor emits "fail")' 'UNKNOWN LABEL VALUE' \
+  HarborSelftest 'harbor_jobservice_task_total{status="failed"} > 0'
+rule_case 'rejects status="Error" (Harbor own enum, not what the metric emits)' 'UNKNOWN LABEL VALUE' \
+  HarborSelftest 'harbor_jobservice_task_total{status="Error"} > 0'
+rule_case 'rejects driver="s3" (real value is s3aws)' 'UNKNOWN LABEL VALUE' \
+  HarborSelftest 'registry_storage_action_seconds_count{driver="s3"} > 0'
+rule_case 'rejects action="getcontent" (real values are capitalised)' 'UNKNOWN LABEL VALUE' \
+  HarborSelftest 'registry_storage_action_seconds_count{action="getcontent"} > 0'
+rule_case 'rejects registry method="GET" (the registry emits lowercase)' 'UNKNOWN LABEL VALUE' \
+  HarborSelftest 'registry_http_requests_total{method="GET"} > 0'
+rule_case 'rejects a label that does not exist on its metric' 'UNKNOWN LABEL' \
+  HarborSelftest 'harbor_core_http_inflight_requests{operation="x"} > 0'
+rule_case 'rejects a metric that does not exist' 'UNKNOWN METRIC' \
+  HarborSelftest 'harbor_totally_made_up_metric > 0'
+rule_case 'rejects a component regex that matches nothing' 'LABEL REGEX MATCHES NOTHING' \
+  HarborSelftest 'harbor_up{component=~"trivvy|portl"} == 0'
 
-mutate 'rule selects status="Error" (Harbor own enum, wrong for the metric)' red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'harbor_jobservice_task_total{status=\\\"Error\\\"} > 0'; \
-   declare_test HarborSelftest"
+# Alert hygiene (layer 7).
+rule_case 'rejects an alert with no `for`' 'no .for.' \
+  HarborSelftest 'harbor_up{component="core"} == 0' ''
+rule_case 'rejects a 4xx selector in an error-rate alert' 'selects 4xx' \
+  HarborSelftest 'rate(registry_http_requests_total{code=~"4..|5.."}[5m]) > 0'
+rule_case 'rejects rate() on harbor_task_scheduled_total, a GAUGE' 'declare a GAUGE' \
+  HarborSelftest 'rate(harbor_task_scheduled_total[5m]) > 0'
+rule_case 'rejects rate() on harbor_artifact_pulled, a GAUGE' 'declare a GAUGE' \
+  HarborSelftest 'rate(harbor_artifact_pulled[5m]) > 0'
+# The guard now derives gauge-ness from the fixtures' own `# TYPE` lines, so it
+# covers all 56 of them rather than three hand-listed names. These two were
+# previously invisible, with the evidence two directories away.
+rule_case 'rejects rate() on harbor_task_queue_size, a GAUGE the old deny-list missed' 'declare a GAUGE' \
+  HarborSelftest 'rate(harbor_task_queue_size[5m]) > 0'
+rule_case 'rejects increase() on harbor_up, a GAUGE the old deny-list missed' 'declare a GAUGE' \
+  HarborSelftest 'increase(harbor_up[5m]) > 0'
+rule_case 'rejects a join that omits namespace' 'omits .namespace' \
+  HarborSelftest 'harbor_project_quota_usage_byte >= harbor_project_quota_byte unless on(project_name) harbor_project_quota_byte == -1'
+rule_case 'rejects a ratio of counter rates with no volume floor' 'minimum-volume guard' \
+  HarborSelftest 'sum(rate(registry_http_requests_total{code=~"5.."}[5m])) / sum(rate(registry_http_requests_total[5m])) > 0.05'
 
-mutate 'rule selects driver="s3" (real value is s3aws)' red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'registry_storage_action_seconds_count{driver=\\\"s3\\\"} > 0'; \
-   declare_test HarborSelftest"
-
-mutate 'rule selects registry method="GET" (registry emits lowercase)' red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'registry_http_requests_total{method=\\\"GET\\\"} > 0'; \
-   declare_test HarborSelftest"
-
-mutate 'rule references a metric that does not exist' red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'harbor_totally_made_up_metric > 0'; \
-   declare_test HarborSelftest"
-
-# --- alert hygiene (layer 7) --------------------------------------------------
-
-mutate "alert with no \`for\`" red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'harbor_up{component=\\\"core\\\"} == 0' ''; \
-   declare_test HarborSelftest"
-
-mutate "error-rate alert that selects 4xx as well as 5xx" red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'rate(registry_http_requests_total{code=~\\\"4..|5..\\\"}[5m]) > 0'; \
-   declare_test HarborSelftest"
-
-mutate "rate() on harbor_task_scheduled_total, which is a GAUGE" red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'rate(harbor_task_scheduled_total[5m]) > 0'; \
-   declare_test HarborSelftest"
-
-mutate "rate() on harbor_artifact_pulled, which is a GAUGE" red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'rate(harbor_artifact_pulled[5m]) > 0'; \
-   declare_test HarborSelftest"
-
-mutate "join on(project_name) without namespace" red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborSelftest 'harbor_project_quota_usage_byte >= harbor_project_quota_byte unless on(project_name) harbor_project_quota_byte == -1'; \
-   declare_test HarborSelftest"
-
-# --- test coverage (layer 5b) -------------------------------------------------
-
-mutate "an alert shipped with NO unit test" red \
-  "$(declare -f write_rule declare_test); \
-   write_rule HarborUntested 'harbor_up{component=\\\"core\\\"} == 0'"
+# Test coverage (layer 5b): no declare_test, so the alert ships untested.
+SELFTEST_ALERT=HarborUntested SELFTEST_EXPR='harbor_up{component="core"} == 0' \
+  mutate "rejects an alert shipped with NO unit test" red \
+    'write_rule "$SELFTEST_ALERT" "$SELFTEST_EXPR" "for: 5m"' \
+    "ALERTS WITH NO UNIT TEST"
 
 echo
 if [ "$fails" -gt 0 ]; then

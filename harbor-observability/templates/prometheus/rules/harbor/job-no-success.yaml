@@ -1,4 +1,4 @@
-{{- if and (.Values.prometheus.rules.harbor.jobNoSuccess) (.Values.prometheus.rules.harbor.jobNoSuccess.enabled) }}
+{{- if and (.Values.prometheus.rules.harbor.jobNoSuccess) (.Values.prometheus.rules.harbor.jobNoSuccess.enabled) (.Values.prometheus.rules.harbor.jobNoSuccess.types) }}
 {{- $r := .Values.prometheus.rules.harbor.jobNoSuccess }}
 {{- $ns := include "harbor-observability.namespace" . }}
 apiVersion: monitoring.coreos.com/v1
@@ -25,14 +25,30 @@ spec:
         # ratio window expires between increments and HarborJobFailureRate never
         # fires. "No success in N hours" does.
         #
-        # Known limit: if the series is absent ENTIRELY — the job type has never
-        # run on this install — this matches nothing. That is deliberate: a
-        # customer who has never configured replication should not be paged
-        # about it. Total metric loss is HarborMetricsAbsent's job.
+        # ⚠️ OFF BY DEFAULT, and it has to be. Review found this rule both
+        # misses its own case and fires on healthy installs:
+        #
+        #   - MISSED: `sum(increase(...)) == 0` over an ABSENT series yields an
+        #     EMPTY VECTOR, not 0 (proven with promtool). A replication that has
+        #     never succeeded ONCE has no success series, so the rule was silent
+        #     on exactly the situation its description claims to catch. Fixed
+        #     with `or vector(0)`.
+        #   - FALSE-FIRED: with the zero now supplied, ANY configured-but-idle
+        #     job type pages — a registry with no pushes over a weekend, or a
+        #     replication on a weekly schedule.
+        #
+        # There is no metric that says which job types an install is supposed to
+        # run, so the chart cannot know. The operator must name them, and until
+        # they do this rule stays off. `types` defaulting to "" keeps it that
+        # way even if `enabled` is flipped without thought.
         - alert: HarborJobNoSuccess
           expr: |
-            sum by (type) (
-              increase(harbor_jobservice_task_total{status="success",type=~"{{ $r.types }}"}[{{ $r.window }}])
+            (
+              sum by (type) (
+                increase(harbor_jobservice_task_total{status="success",type=~"{{ $r.types }}"}[{{ $r.window }}])
+              )
+              or
+              label_replace(vector(0), "type", "{{ $r.types }}", "", "")
             ) == 0
           for: {{ $r.for }}
           labels:
@@ -41,5 +57,5 @@ spec:
             harbor_component: jobservice
           annotations:
             summary: "No Harbor {{`{{ $labels.type }}`}} job has succeeded in {{ $r.window }}"
-            description: "This job type has run before on this install but has not succeeded within the window. A replication that fails every single run will show here rather than in HarborJobFailureRate, because one failure per day never accumulates enough samples for a rate."
+            description: "No successful run of this job type within the window. You listed it in jobNoSuccess.types, so it is expected to run on a schedule shorter than that. A replication that fails every single run will show here rather than in HarborJobFailureRate, because one failure per day never accumulates enough samples for a rate."
 {{- end }}

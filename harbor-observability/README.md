@@ -122,7 +122,6 @@ modules:
 | `global.namespace` | release namespace | Where the objects are created. Must be Harbor's namespace. |
 | `harbor.name` | `harbor` | `app.kubernetes.io/name` on Harbor's pods — the **chart** name, not the release. |
 | `harbor.release` | `harbor` | `app.kubernetes.io/instance`, i.e. the Harbor release name. |
-| `harbor.replicas` | `2` | Expected replicas per part, for the redundancy alert. |
 | `grafana.folder` | `Harbor Observability` | Grafana folder for the dashboard. |
 | `grafana.instanceSelector` | `{}` | **Empty on purpose** — see below. Unset resolves to `app: grafana`. |
 | `grafana.dashboard.enabled` | `true` | Ship the dashboard. |
@@ -197,7 +196,7 @@ component is unwell, including one you disabled on purpose. Dashboard only.
 |---|---|---|---|
 | `HarborJobQueueStalled` | warning | a reactive job type's oldest queued job is >1h old, 30m | 3.1 |
 | `HarborJobFailureRate` | warning | >10% of a job type's tasks `fail` for 30m | 3.2 |
-| `HarborJobNoSuccess` | warning | no successful run of a job type in 24h | 3.2 |
+| `HarborJobNoSuccess` | warning | no successful run of a listed job type in 24h — **off until you set `jobNoSuccess.types`** | 3.2 |
 
 `HarborJobQueueStalled` covers the **reactive** types only (`IMAGE_SCAN`, `WEBHOOK`,
 `REPLICATION`, `EVENT_REPLICATION`, `IMAGE_REPLICATE`). All 18 type values exist, but 17 of
@@ -205,10 +204,16 @@ component is unwell, including one you disabled on purpose. Dashboard only.
 `SCHEDULER` is permanently periodic, `GARBAGE_COLLECTION` and `RETENTION` legitimately sit
 queued for hours, and `DEMO` is a test fixture.
 
-`HarborJobNoSuccess` exists because the **ratio cannot see its own motivating case**:
+`HarborJobNoSuccess` exists because the ratio cannot see its own motivating case:
 `{status="fail"}` does not exist until the first failure creates it, and `rate()` reports
 nothing from one sample — so a daily replication that fails *every* run produces one
 increment per day and never trips `HarborJobFailureRate`.
+
+**It ships off, and stays inert until you list the job types**, because no metric says which
+types an install is *supposed* to run. With the types unset it would either miss a
+never-succeeded replication (an absent series, not a zero) or page for every
+configured-but-idle type — a registry with no pushes over a weekend, or a weekly
+replication. Only you know which is which.
 
 ### Area 4 — will it keep working?
 

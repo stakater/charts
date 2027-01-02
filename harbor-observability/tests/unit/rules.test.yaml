@@ -205,7 +205,7 @@ tests:
               component: core
             exp_annotations:
               summary: "Harbor's core is down — customers cannot pull"
-              description: "Harbor reports core as unhealthy. This component is in the pull path, so image pulls are failing or about to. Note that `database` and `redis` are the EXTERNAL CloudNativePG cluster and cache supplied by harbor-config, not workloads of the Harbor chart."
+              description: "Harbor reports core as unhealthy. This component is in the pull path, so image pulls are failing or about to. Note that `database` and `redis` are the EXTERNAL PostgreSQL cluster and cache this Harbor is configured against, not workloads of the Harbor chart itself."
 
   # Story 2.1 — the warning half, and the reason the severity split exists. Our
   # own capture is this case: trivy down on an instance serving pulls fine with
@@ -256,6 +256,8 @@ tests:
               severity: warning
               rulesgroup: harbor
               harbor_component: exporter
+              # absent(harbor_up{namespace="..."}) carries the matcher's labels.
+              namespace: default
             exp_annotations:
               summary: "Harbor's metrics have stopped arriving — every other Harbor alert is now blind"
               description: "harbor_up is absent, so the exporter is down, unscraped, or blocked. Check, in order: (1) exactly one of the two charts' ServiceMonitors is enabled; (2) the Harbor chart's networkPolicy.metricsFrom admits your monitoring namespace, which it does NOT by default; (3) the exporter pod. Until this clears, a quiet Harbor dashboard means nothing."
@@ -477,7 +479,7 @@ tests:
               type: REPLICATION
             exp_annotations:
               summary: "No Harbor REPLICATION job has succeeded in 24h"
-              description: "This job type has run before on this install but has not succeeded within the window. A replication that fails every single run will show here rather than in HarborJobFailureRate, because one failure per day never accumulates enough samples for a rate."
+              description: "No successful run of this job type within the window. You listed it in jobNoSuccess.types, so it is expected to run on a schedule shorter than that. A replication that fails every single run will show here rather than in HarborJobFailureRate, because one failure per day never accumulates enough samples for a rate."
       # And the ratio rule must stay silent on this shape, which is the point.
       - eval_time: 130m
         alertname: HarborJobFailureRate
@@ -749,3 +751,153 @@ tests:
             exp_annotations:
               summary: "Harbor's TLS certificate expires in 10 days"
               description: "Renew it before it expires, or every customer pull fails at once with a TLS error. If cert-manager owns this certificate, check its Certificate resource and issuer."
+
+  # ===================== empty-vector regressions ==========================
+  # Both of these FAIL against the pre-fix rules, and they are the reason the
+  # fix exists. `sum(increase(...)) == 0` over an ABSENT series yields an EMPTY
+  # VECTOR, not 0 — verified directly with promtool — so the worst form of each
+  # failure produced no alert at all while the test written beside the rule
+  # injected the very series whose absence was the bug.
+
+  # A replication that has NEVER succeeded once has no success series at all.
+  # This is the case the rule's own description claims to catch.
+  - interval: 1m
+    name: "HarborJobNoSuccess fires when the success series has NEVER existed"
+    input_series:
+      # Only failures. No {status="success",type="REPLICATION"} series exists.
+      - series: 'harbor_jobservice_task_total{status="fail",type="REPLICATION"}'
+        values: '0+1x200'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x200'
+    alert_rule_test:
+      - eval_time: 130m
+        alertname: HarborJobNoSuccess
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: jobservice
+              type: REPLICATION
+            exp_annotations:
+              summary: "No Harbor REPLICATION job has succeeded in 24h"
+              description: "No successful run of this job type within the window. You listed it in jobNoSuccess.types, so it is expected to run on a schedule shorter than that. A replication that fails every single run will show here rather than in HarborJobFailureRate, because one failure per day never accumulates enough samples for a rate."
+
+  # Scanning that was NEVER switched on: artifacts arrive and there is no
+  # IMAGE_SCAN series whatsoever. The worst version of story 5.1's failure.
+  - interval: 1m
+    name: "HarborScansNotRunning fires when scanning has NEVER run"
+    input_series:
+      - series: 'harbor_project_artifact_total{artifact_type="IMAGE",project_name="library",public="true"}'
+        values: '0+1x200'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x200'
+    alert_rule_test:
+      - eval_time: 130m
+        alertname: HarborScansNotRunning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: trivy
+            exp_annotations:
+              summary: "New artifacts were pushed to Harbor but no vulnerability scan ran in 6h"
+              description: "Images are arriving and nothing is scanning them, so the 'hardened' claim is unverified for everything pushed since. Check: trivy via HarborComponentDegraded; scan-on-push still enabled on the project; the scan schedule. NOTE this does NOT detect a scanner working against a STALE vulnerability database — Harbor exposes no metric for database age at all (tracked as a follow-up)."
+
+  # Deletions in one project must not cancel arrivals in another. Pre-fix, the
+  # unclamped delta summed to zero here and the alert went quiet.
+  - interval: 1m
+    name: "HarborScansNotRunning is not silenced by deletions in another project"
+    input_series:
+      - series: 'harbor_project_artifact_total{artifact_type="IMAGE",project_name="a",public="true"}'
+        values: '0+1x200'
+      - series: 'harbor_project_artifact_total{artifact_type="IMAGE",project_name="b",public="true"}'
+        values: '300-1x200'
+      - series: 'harbor_jobservice_task_total{status="success",type="IMAGE_SCAN"}'
+        values: '17+0x200'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x200'
+    alert_rule_test:
+      - eval_time: 130m
+        alertname: HarborScansNotRunning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: trivy
+            exp_annotations:
+              summary: "New artifacts were pushed to Harbor but no vulnerability scan ran in 6h"
+              description: "Images are arriving and nothing is scanning them, so the 'hardened' claim is unverified for everything pushed since. Check: trivy via HarborComponentDegraded; scan-on-push still enabled on the project; the scan schedule. NOTE this does NOT detect a scanner working against a STALE vulnerability database — Harbor exposes no metric for database age at all (tracked as a follow-up)."
+
+  # ===================== resolution ========================================
+  # Does the alert STOP when the condition clears? Nothing else in this file
+  # checks that, and a rule mutated to latch would pass every other assertion.
+  # Covers the three highest-value alerts; the rest is tracked as a follow-up.
+
+  - interval: 1m
+    name: "HarborComponentDown resolves when the component comes back"
+    input_series:
+      # Down for 20 minutes, then healthy.
+      - series: 'harbor_up{component="core"}'
+        values: '0+0x20 1+0x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HarborComponentDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: harbor
+              harbor_component: core
+              component: core
+            exp_annotations:
+              summary: "Harbor's core is down — customers cannot pull"
+              description: "Harbor reports core as unhealthy. This component is in the pull path, so image pulls are failing or about to. Note that `database` and `redis` are the EXTERNAL PostgreSQL cluster and cache this Harbor is configured against, not workloads of the Harbor chart itself."
+      # Recovered.
+      - eval_time: 40m
+        alertname: HarborComponentDown
+        exp_alerts: []
+
+  - interval: 1m
+    name: "HarborPullErrorRate resolves when the 5xx stop"
+    input_series:
+      # 5xx for the first 20 minutes, then only 200s.
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="500",method="GET"}'
+        values: '0+10x20 200+0x60'
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="200",method="GET"}'
+        values: '0+10x80'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HarborPullErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: harbor
+              harbor_component: core
+            exp_annotations:
+              summary: "Harbor is failing image pulls (50% of /v2/ requests are 5xx)"
+              description: "More than 0.05 of Harbor's OCI distribution API requests are returning 5xx. Customers pulling Stakater images are seeing ImagePullBackOff. Check HarborComponentDown for which part is at fault, then HarborRegistryErrorRate to see whether the registry or the core is the failing hop."
+      - eval_time: 45m
+        alertname: HarborPullErrorRate
+        exp_alerts: []
+
+  - interval: 1m
+    name: "HarborUnreachable resolves when the endpoint comes back"
+    input_series:
+      - series: 'probe_success{instance="https://registry.example.com/v2/"}'
+        values: '0+0x20 1+0x30'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x50'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HarborUnreachable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: harbor
+              harbor_component: route
+              instance: https://registry.example.com/v2/
+            exp_annotations:
+              summary: "Harbor is unreachable from outside the cluster"
+              description: "A synthetic pull against https://registry.example.com/v2/ is failing. Every customer's kubelet is seeing the same thing, while in-cluster signals may all look healthy. Check the Route, DNS, and the TLS certificate. If harbor_up is all 1s, the fault is in front of Harbor, not in it."
+      - eval_time: 40m
+        alertname: HarborUnreachable
+        exp_alerts: []

@@ -13,10 +13,14 @@ import re, glob
 FIX = sorted(glob.glob('fixtures/*-metrics.txt'))
 SAMPLE = re.compile(r'([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{([^}]*)\})?\s')
 ONE = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:\\.|[^"\\])*)"')
+TYPE = re.compile(r'^# TYPE ([a-zA-Z_:][a-zA-Z0-9_:]*) (\w+)')
 
-names, triples = set(), set()
+names, triples, types = set(), set(), {}
 for f in FIX:
     for line in open(f):
+        m = TYPE.match(line)
+        if m:
+            types[m.group(1)] = m.group(2)
         if line.startswith('#') or not line.strip():
             continue
         m = SAMPLE.match(line)
@@ -45,9 +49,12 @@ hdr = ("# Captured from a live Harbor v2.16.0 — see fixtures/README.md.\n"
        "# Regenerate with ./tests/generate-allowlist.sh; do not edit by hand.\n")
 with open('metrics-allowlist.captured.txt', 'w') as fh:
     fh.write(hdr + "\n".join(sorted(names)) + "\n")
+with open('metric-types.captured.txt', 'w') as fh:
+    fh.write(hdr + "# Format: <metric> <gauge|counter|histogram|summary|untyped>\n")
+    fh.write("\n".join(f"{n} {t}" for n, t in sorted(types.items())) + "\n")
 with open('label-values.captured.txt', 'w') as fh:
     fh.write(hdr + "# Format: <metric> <label>=<value>\n")
     fh.write("\n".join(f"{n} {l}={v}" for n, l, v in sorted(triples)) + "\n")
-print(f"{len(names)} metric names, {len(triples)} (metric,label,value) triples "
-      f"from {len(FIX)} fixtures")
+print(f"{len(names)} metric names, {len(triples)} (metric,label,value) triples, "
+      f"{len(types)} metric types from {len(FIX)} fixtures")
 PY

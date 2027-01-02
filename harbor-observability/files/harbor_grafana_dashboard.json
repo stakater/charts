@@ -35,13 +35,44 @@
         },
         "enable": true,
         "iconColor": "blue",
-        "expr": "changes(harbor_system_info[1h]) > 0",
-        "titleFormat": "Harbor upgraded"
+        "expr": "changes(count(count by (harbor_version) (harbor_system_info{namespace=~\"$namespace\"}))[1h:1m]) > 0",
+        "titleFormat": "Harbor version changed"
       }
     ]
   },
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "query": "label_values(harbor_up, namespace)",
+        "refresh": 1,
+        "includeAll": true,
+        "multi": true,
+        "sort": 1,
+        "description": "Harbor's namespace. Without this, two installs visible to one Prometheus are plotted on top of each other."
+      },
+      {
+        "name": "job",
+        "label": "Scrape job",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "query": "label_values(harbor_up{namespace=~\"$namespace\"}, job)",
+        "refresh": 1,
+        "includeAll": true,
+        "multi": true,
+        "sort": 1,
+        "description": "Harbor's scrape jobs, for the Go-runtime and restart panels, which would otherwise graph every Go process the Prometheus scrapes."
+      }
+    ]
   },
   "panels": [
     {
@@ -77,7 +108,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1 - (sum(rate(harbor_core_http_request_total{operation=~\"v2_.*\",code=~\"5..\"}[5m])) / sum(rate(harbor_core_http_request_total{operation=~\"v2_.*\"}[5m])))",
+          "expr": "1 - (sum(rate(harbor_core_http_request_total{namespace=~\"$namespace\",operation=~\"v2_.*\",code=~\"5..\"}[5m])) / sum(rate(harbor_core_http_request_total{namespace=~\"$namespace\",operation=~\"v2_.*\"}[5m])))",
           "legendFormat": "non-5xx share",
           "refId": "A"
         }
@@ -85,7 +116,24 @@
       "fieldConfig": {
         "defaults": {
           "custom": {},
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.95
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -112,7 +160,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "probe_success",
+          "expr": "probe_success{namespace=~\"$namespace\"}",
           "legendFormat": "probe_success",
           "refId": "A"
         }
@@ -146,14 +194,44 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_up",
+          "expr": "harbor_up{namespace=~\"$namespace\"}",
           "legendFormat": "{{ component }}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "up",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -180,7 +258,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (code) (rate(harbor_core_http_request_total{operation=~\"v2_.*\"}[5m]))",
+          "expr": "sum by (code) (rate(harbor_core_http_request_total{namespace=~\"$namespace\",operation=~\"v2_.*\"}[5m]))",
           "legendFormat": "{{ code }}",
           "refId": "A"
         }
@@ -215,7 +293,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (handler) (rate(registry_http_requests_total[5m]))",
+          "expr": "sum by (handler) (rate(registry_http_requests_total{namespace=~\"$namespace\"}[5m]))",
           "legendFormat": "{{ handler }}",
           "refId": "A"
         }
@@ -250,7 +328,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_request_duration_seconds_bucket[10m])))",
+          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_request_duration_seconds_bucket{namespace=~\"$namespace\"}[10m])))",
           "legendFormat": "{{ handler }}",
           "refId": "A"
         }
@@ -285,7 +363,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_response_size_bytes_bucket[10m])))",
+          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_response_size_bytes_bucket{namespace=~\"$namespace\"}[10m])))",
           "legendFormat": "{{ handler }}",
           "refId": "A"
         }
@@ -333,7 +411,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (code) (rate(registry_http_requests_total{handler=~\"blob_upload|blob_upload_chunk\"}[5m]))",
+          "expr": "sum by (code) (rate(registry_http_requests_total{namespace=~\"$namespace\",handler=~\"blob_upload|blob_upload_chunk\"}[5m]))",
           "legendFormat": "{{ code }}",
           "refId": "A"
         }
@@ -368,7 +446,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_request_size_bytes_bucket[10m])))",
+          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_request_size_bytes_bucket{namespace=~\"$namespace\"}[10m])))",
           "legendFormat": "{{ handler }}",
           "refId": "A"
         }
@@ -415,7 +493,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (operation) (harbor_core_http_request_duration_seconds{operation=~\"v2_.*\",quantile=\"0.9\"})",
+          "expr": "max by (operation) (harbor_core_http_request_duration_seconds{namespace=~\"$namespace\",operation=~\"v2_.*\",quantile=\"0.9\"})",
           "legendFormat": "{{ operation }}",
           "refId": "A"
         }
@@ -450,7 +528,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_core_http_inflight_requests",
+          "expr": "harbor_core_http_inflight_requests{namespace=~\"$namespace\"}",
           "legendFormat": "in-flight",
           "refId": "A"
         }
@@ -497,7 +575,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, action) (rate(registry_storage_action_seconds_bucket[10m])))",
+          "expr": "histogram_quantile(0.99, sum by (le, action) (rate(registry_storage_action_seconds_bucket{namespace=~\"$namespace\"}[10m])))",
           "legendFormat": "{{ action }}",
           "refId": "A"
         }
@@ -532,7 +610,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(registry_storage_cache_total{type=\"Hit\"}[10m])) / sum(rate(registry_storage_cache_total{type=\"Request\"}[10m]))",
+          "expr": "sum(rate(registry_storage_cache_total{namespace=~\"$namespace\",type=\"Hit\"}[10m])) / sum(rate(registry_storage_cache_total{namespace=~\"$namespace\",type=\"Request\"}[10m]))",
           "legendFormat": "hit ratio",
           "refId": "A"
         }
@@ -580,7 +658,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_task_queue_latency",
+          "expr": "harbor_task_queue_latency{namespace=~\"$namespace\"}",
           "legendFormat": "{{ type }}",
           "refId": "A"
         }
@@ -615,7 +693,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_task_queue_size",
+          "expr": "harbor_task_queue_size{namespace=~\"$namespace\"}",
           "legendFormat": "{{ type }}",
           "refId": "A"
         }
@@ -649,7 +727,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (type, status) (rate(harbor_jobservice_task_total[30m]))",
+          "expr": "sum by (type, status) (rate(harbor_jobservice_task_total{namespace=~\"$namespace\"}[30m]))",
           "legendFormat": "{{ type }} / {{ status }}",
           "refId": "A"
         }
@@ -683,7 +761,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_jobservice_info",
+          "expr": "harbor_jobservice_info{namespace=~\"$namespace\"}",
           "legendFormat": "{{ pool }} ({{ workers }} workers)",
           "refId": "A"
         }
@@ -730,7 +808,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(increase(harbor_jobservice_task_total{type=\"IMAGE_SCAN\"}[6h]))",
+          "expr": "sum(increase(harbor_jobservice_task_total{namespace=~\"$namespace\",type=\"IMAGE_SCAN\"}[6h]))",
           "legendFormat": "scan jobs / 6h",
           "refId": "A"
         },
@@ -739,7 +817,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(delta(harbor_project_artifact_total[6h]))",
+          "expr": "sum(delta(harbor_project_artifact_total{namespace=~\"$namespace\"}[6h]))",
           "legendFormat": "artifacts added / 6h",
           "refId": "B"
         }
@@ -773,14 +851,44 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_up{component=\"trivy\"}",
+          "expr": "harbor_up{namespace=~\"$namespace\",component=\"trivy\"}",
           "legendFormat": "trivy",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "up",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -820,7 +928,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_project_quota_usage_byte",
+          "expr": "harbor_project_quota_usage_byte{namespace=~\"$namespace\"}",
           "legendFormat": "{{ project_name }} used",
           "refId": "A"
         },
@@ -829,7 +937,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_project_quota_byte > 0",
+          "expr": "harbor_project_quota_byte{namespace=~\"$namespace\"} > 0",
           "legendFormat": "{{ project_name }} quota",
           "refId": "B"
         }
@@ -864,7 +972,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_statistics_total_storage_consumption",
+          "expr": "harbor_statistics_total_storage_consumption{namespace=~\"$namespace\"}",
           "legendFormat": "total",
           "refId": "A"
         }
@@ -899,7 +1007,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_project_artifact_total",
+          "expr": "harbor_project_artifact_total{namespace=~\"$namespace\"}",
           "legendFormat": "{{ project_name }} artifacts ({{ artifact_type }})",
           "refId": "A"
         },
@@ -908,7 +1016,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "harbor_project_repo_total",
+          "expr": "harbor_project_repo_total{namespace=~\"$namespace\"}",
           "legendFormat": "{{ project_name }} repos",
           "refId": "B"
         }
@@ -942,7 +1050,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "delta(harbor_artifact_pulled[1h])",
+          "expr": "delta(harbor_artifact_pulled{namespace=~\"$namespace\"}[1h])",
           "legendFormat": "{{ project_name }}",
           "refId": "A"
         }
@@ -989,7 +1097,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "changes(process_start_time_seconds[1h])",
+          "expr": "changes(process_start_time_seconds{namespace=~\"$namespace\",job=~\"$job\"}[1h])",
           "legendFormat": "{{ job }}",
           "refId": "A"
         }
@@ -1023,7 +1131,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (code) (rate(promhttp_metric_handler_requests_total[15m]))",
+          "expr": "sum by (code) (rate(promhttp_metric_handler_requests_total{namespace=~\"$namespace\",job=~\"$job\"}[15m]))",
           "legendFormat": "{{ code }}",
           "refId": "A"
         }
@@ -1058,7 +1166,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "go_memstats_heap_inuse_bytes",
+          "expr": "go_memstats_heap_inuse_bytes{namespace=~\"$namespace\",job=~\"$job\"}",
           "legendFormat": "{{ job }}",
           "refId": "A"
         }
@@ -1092,7 +1200,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "go_goroutines",
+          "expr": "go_goroutines{namespace=~\"$namespace\",job=~\"$job\"}",
           "legendFormat": "{{ job }}",
           "refId": "A"
         }

@@ -1,7 +1,6 @@
 {{- if and (.Values.prometheus.rules.harbor.componentDown) (.Values.prometheus.rules.harbor.componentDown.enabled) }}
 {{- $r := .Values.prometheus.rules.harbor.componentDown }}
 {{- $ns := include "harbor-observability.namespace" . }}
-{{- $jobs := printf "%s-(core|jobservice|registry|exporter)" .Values.harbor.release }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -40,7 +39,7 @@ spec:
             harbor_component: "{{`{{ $labels.component }}`}}"
           annotations:
             summary: "Harbor's {{`{{ $labels.component }}`}} is down — customers cannot pull"
-            description: "Harbor reports {{`{{ $labels.component }}`}} as unhealthy. This component is in the pull path, so image pulls are failing or about to. Note that `database` and `redis` are the EXTERNAL CloudNativePG cluster and cache supplied by harbor-config, not workloads of the Harbor chart."
+            description: "Harbor reports {{`{{ $labels.component }}`}} as unhealthy. This component is in the pull path, so image pulls are failing or about to. Note that `database` and `redis` are the EXTERNAL PostgreSQL cluster and cache this Harbor is configured against, not workloads of the Harbor chart itself."
         - alert: HarborComponentDegraded
           expr: harbor_up{component=~"{{ $r.warningComponents }}"} == 0
           for: {{ $r.warningFor }}

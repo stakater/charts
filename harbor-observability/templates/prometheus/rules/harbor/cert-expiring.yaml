@@ -17,7 +17,7 @@ spec:
     - name: harbor.outside-in
       rules:
         # Roadmap story 6.1. Harbor emits no certificate metric of its own — the
-        # certificate belongs to harbor-config's Route — so this is only
+        # certificate belongs to the Route in front of it — so this is only
         # available through the probe. An expired certificate breaks every
         # customer pull at once, and it is the most predictable outage there is,
         # which makes not alerting on it indefensible.

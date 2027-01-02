@@ -25,8 +25,13 @@ spec:
         # The hardened Harbor chart runs TWO of every other part and exactly
         # ONE exporter, and the exporter is the single source for all of
         # Areas 2, 3, 4 and half of 5.
+        #
+        # Scoped by namespace: an unscoped absent(harbor_up) is satisfied by ANY
+        # Harbor the Prometheus can see, so on a fleet Prometheus or a second
+        # install in another namespace the deadman could never fire — the one
+        # alert whose whole job is to notice silence.
         - alert: HarborMetricsAbsent
-          expr: absent(harbor_up)
+          expr: absent(harbor_up{namespace="{{ $ns }}"})
           for: {{ $r.for }}
           labels:
             severity: {{ $r.severity }}

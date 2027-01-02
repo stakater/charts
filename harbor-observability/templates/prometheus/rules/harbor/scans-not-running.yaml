@@ -35,14 +35,31 @@ spec:
         #
         # delta(), not increase(): harbor_project_artifact_total is a GAUGE that
         # decreases when artifacts are deleted.
+        #
+        # TWO corrections found by review, both proven with promtool:
+        #
+        # (a) `sum(increase(...)) == 0` over an ABSENT series yields an EMPTY
+        #     VECTOR, not 0 — so the worst form of this failure, scanning that
+        #     was NEVER switched on, produced no alert at all. `or vector(0)`
+        #     supplies the zero the rule assumed it would get. This is the
+        #     roadmap's own "absent is not zero" rule, which this rule broke.
+        #
+        # (b) clamp_min on the delta: summed across projects AND across the
+        #     artifact_type/public labels, a retention policy deleting 60
+        #     artifacts in one project cancelled 50 pushes in another and the
+        #     alert went quiet. Negative deltas are now floored at 0, so
+        #     deletions cannot mask arrivals.
         - alert: HarborScansNotRunning
           expr: |
             (
-              sum(delta(harbor_project_artifact_total[{{ $r.window }}])) > 0
+              sum(clamp_min(delta(harbor_project_artifact_total[{{ $r.window }}]), 0)) > 0
             )
             and
             (
-              sum(increase(harbor_jobservice_task_total{type="IMAGE_SCAN"}[{{ $r.window }}])) == 0
+              (
+                sum(increase(harbor_jobservice_task_total{type="IMAGE_SCAN"}[{{ $r.window }}]))
+                or vector(0)
+              ) == 0
             )
           for: {{ $r.for }}
           labels:

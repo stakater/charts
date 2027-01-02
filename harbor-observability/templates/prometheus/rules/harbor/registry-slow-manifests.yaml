@@ -20,13 +20,18 @@ spec:
         # (0.005 … 1, 2.5, 5, 10, 25, 60, +Inf): off a boundary the value is
         # linear interpolation that moves with traffic mix, not with latency.
         #
+        # READS only: `handler="manifest"` alone also covers the manifest PUT
+        # that commits every push, which sum by (le) then folded into a "p99
+        # manifest READ". Scoped to get/head — note the registry emits LOWERCASE
+        # methods while the core emits uppercase.
+        #
         # Blob-read latency is deliberately NOT alerted here — it is a function
         # of blob size and client bandwidth, so it would page on a customer
         # pulling 4 GB over a slow link. It is on the dashboard instead.
         - alert: HarborRegistrySlowManifests
           expr: |
             histogram_quantile(0.99,
-              sum by (le) (rate(registry_http_request_duration_seconds_bucket{handler="manifest"}[10m]))
+              sum by (le) (rate(registry_http_request_duration_seconds_bucket{handler="manifest",method=~"get|head"}[10m]))
             ) > {{ $r.thresholdSeconds }}
           for: {{ $r.for }}
           labels:

@@ -80,7 +80,7 @@ Four choices in the hardened chart shape what we must watch:
   of every pull flows **through the registry pods**. Two consequences, and the first draft
   drew only one: registry→S3 latency is directly in the pull path (story 4.1), **and** every
   pulled byte costs registry CPU, memory and network (story 2.4).
-- **External database and cache** (CloudNativePG and Valkey, from `harbor-config`) — so
+- **External database and cache** (an external PostgreSQL and cache) — so
   `harbor_up{component="database"}` and `{component="redis"}` watch *somebody else's*
   workload. They belong here anyway: a Harbor that cannot reach its database serves no pulls
   whoever's fault it is.
@@ -350,7 +350,8 @@ The customer-facing area. Both SLA candidates live here.
 - **SLI:** p90 core duration on `operation=~"v2_.*"`, **per pod**; 5xx share on the same
 - **SLO:** p90 core `v2_*` duration < 1s over rolling 7 days *(placeholder)*
 - **SLA:** ❌ no — covered customer-side by 1.1/1.2
-- **Alert:** `HarborCoreErrorRate` — `v2_*` 5xx > 5% for 10m → warning (management-API 5xx
+- **Alert:** `HarborCoreSlow` — p90 `v2_*` duration above threshold for 15m → warning (the 5xx on
+  the same series is story 1.1's page, so it is not duplicated here; management-API calls are
   excluded: the capture's own `500` is a `CreateRegistry` call, which is not a pull)
 - **Dashboard:** core row — rate by operation and code, p90 duration per pod, in-flight
 - **`HarborCoreSaturated` is dropped.** Draft 1 proposed it on
@@ -775,7 +776,7 @@ broken, and nothing in Areas 1–4 would notice.
 - **Alert:** `HarborUnreachable` — `probe_success == 0` for 5m → critical;
   `HarborCertExpiringSoon` — `probe_ssl_earliest_cert_expiry` < 21d → warning
 - **Why it is Draft and not built here:** the probe target, the Route and the TLS certificate
-  all belong to `harbor-config`, not to this chart, and the exporter is a separate component.
+  all belong to the install that fronts Harbor, not to this chart, and the exporter is a separate component.
   **The decision this story forces is whether that is a reason to leave it out or a reason to
   ship a `Probe` CR here.** Both reviews independently called this the biggest gap in the
   chart, and draft 1 did not mention it at all — not even as `[absent]`.
@@ -819,7 +820,7 @@ rule in this chart and are part of the definition of done.
 
 1. **Pager storm / inhibition.** A Postgres, Valkey or ODF outage fires, at once:
    `HarborComponentDown` on several components, `HarborPullErrorRate`,
-   `HarborRegistryErrorRate`, `HarborCoreErrorRate`, `HarborJobQueueStalled`,
+   `HarborRegistryErrorRate`, `HarborCoreSlow`, `HarborJobQueueStalled`,
    `HarborJobFailureRate`, `HarborScansNotRunning`, plausibly `HarborStorageSlow` and
    `HarborPodRestarting`. For a chart whose stated job is *"which part is at fault"*, that is
    the gap that makes on-call mute it. Every rule carries a
@@ -872,7 +873,7 @@ Still open, for the approval gate:
 | ~~O9~~ | **RESOLVED 2027-01-02 (owner): ship the `Probe` CR here**, defaulted off with the target as a required value. Built — `templates/prometheus/probes/harbor-probe.yaml` plus `HarborUnreachable` and `HarborCertExpiringSoon`. |
 | O10 | 30-day SLO windows exceed default UWM retention. Shorten the windows, add recording rules, or target Thanos? |
 | O11 | `harbor_statistics_*` is undocumented upstream. Safe to build panels on across Harbor upgrades, or a liability? |
-| O12 | Story 5.2 — cost option (c), an absence-of-success check on the Trivy DB mirror. Is there a mirror job to watch, or is this blocked on `harbor-config`? |
+| O12 | Story 5.2 — cost option (c), an absence-of-success check on the Trivy DB mirror. Is there a mirror job to watch, or is this blocked on the install that supplies it? |
 
 ---
 
@@ -899,7 +900,7 @@ Still open, for the approval gate:
   enforces it.** `check_metrics.py` checks label values; `check_metrics_selftest.sh` proves
   it fails on the wrong ones.
 - **Error-rate alerts select `5..` only.**
-- **The chart takes no dependency on `harbor-config`.** The database and cache are watched
+- **The chart takes no dependency on the install that supplies Harbor's database, cache and Route.** The database and cache are watched
   through `harbor_up` — Harbor's own view. Watching CloudNativePG and Valkey properly belongs
   to their charts. One chart, one mechanism.
 - **Two alerts dropped during review** (`HarborCoreSaturated`, `HarborJobQueueGrowing`) and

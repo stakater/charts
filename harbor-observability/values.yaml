@@ -100,10 +100,15 @@ prometheus:
       target: ""
       # The blackbox exporter's service, <name>.<namespace>:<port>.
       proberUrl: "prometheus-blackbox-exporter:9115"
-      # A module the exporter defines. http_2xx expects 2xx; Harbor's /v2/
-      # answers 401 to an unauthenticated probe, so the default module here
-      # must accept 401 as success — see the README.
-      module: http_2xx
+      # A module the blackbox exporter defines.
+      #
+      # ⚠️ NOT http_2xx. An unauthenticated GET /v2/ answers 401 with a
+      # Www-Authenticate challenge — that is the protocol working, not a
+      # failure — so http_2xx reports probe_success 0 against a perfectly
+      # healthy registry and HarborUnreachable pages immediately. The module
+      # named here must accept 401; the README has the exporter config. There
+      # is no safe default, so this is deliberately a name you must create.
+      module: harbor_v2
       interval: 60s
       scrapeTimeout: 15s
 
@@ -166,8 +171,10 @@ prometheus:
         enabled: true
         for: 15m
         severity: warning
-        # Seconds. The captured quantile labels are 0, 0.25, 0.5, 0.75, 0.9,
-        # 0.99, 1 — the rule reads the 0.9 series.
+        # Seconds. harbor_core_http_request_duration_seconds' captured quantile
+        # labels are 0.5, 0.9 and 0.99 (label-values.captured.txt); the rule
+        # reads 0.9. (An earlier comment here listed go_gc_duration_seconds'
+        # quantiles by mistake — wrong ground truth written down as the reason.)
         thresholdSeconds: 1
 
       # Story 1.4 — pushes. The factory publishes here; a registry that serves
@@ -272,12 +279,22 @@ prometheus:
       # {status="fail"} does not exist until the first failure creates it, and
       # rate() reports nothing from one sample, so a DAILY replication failing
       # EVERY run never trips the ratio. "No success in N" does.
+      # ⚠️ OFF, and inert until you list the job types. Review proved this rule
+      # both missed its own case and fired on healthy installs: over an ABSENT
+      # series `sum(increase(...)) == 0` yields an empty vector, so a
+      # replication that never succeeded once was invisible; and once that is
+      # fixed with `or vector(0)`, every configured-but-idle type pages — a
+      # registry with no pushes over a weekend, or a weekly replication.
+      #
+      # No metric says which job types an install is SUPPOSED to run, so only
+      # you know. List the ones you expect to run more often than `window`;
+      # an empty list keeps the rule from rendering at all.
       jobNoSuccess:
-        enabled: true
+        enabled: false
+        types: ""
         window: 24h
         for: 1h
         severity: warning
-        types: "IMAGE_SCAN|REPLICATION|EVENT_REPLICATION|IMAGE_REPLICATE"
 
       # --- Area 4: will it keep working? ---
 
