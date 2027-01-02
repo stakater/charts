@@ -1,0 +1,22 @@
+# promtool unit tests for harbor-observability's alerts.
+#
+# Written BEFORE the rule it covers (red -> green). tests/validate.sh layer 5b
+# fails if any shipped alert has no test here, so a rule cannot be added
+# without one.
+#
+# Two label values in this chart are CITED from Harbor's source rather than
+# witnessed in tests/fixtures/ (see tests/label-values.documented.txt):
+#   - harbor_jobservice_task_total{status="fail"}
+#   - registry_http_requests_total{code="5.."}
+# Those must be SYNTHESISED here, and the e2e (SA-11153) is what finally
+# witnesses them on a real cluster. A passing test here does not prove the
+# selector matches production — only that the rule's arithmetic is right.
+#
+# No stories are approved yet, so there are no rules and no tests. Each
+# approved story adds its own `tests:` entry.
+rule_files:
+  - ../.rendered/rules.yaml
+
+evaluation_interval: 1m
+
+tests: []

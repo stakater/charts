@@ -1,0 +1,94 @@
+# Default values for harbor-observability.
+#
+# Every alert and panel this chart ships is pinned to the metric names, label
+# names AND label values of the Harbor release in Chart.yaml's appVersion, as
+# captured in tests/fixtures/. See docs/roadmap.md for the story behind each.
+
+global:
+  # Namespace the monitoring objects are created in. Defaults to the release
+  # namespace, which must be the namespace Harbor runs in, so that
+  # user-workload monitoring can resolve the scrape targets.
+  namespace:
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Identity of the Harbor installation being watched. Used to build the
+# ServiceMonitor selectors and to scope the rules.
+harbor:
+  # app.kubernetes.io/name on Harbor's pods — the CHART name, not the release.
+  name: harbor
+  # app.kubernetes.io/instance — the Harbor release name.
+  release: harbor
+  # Expected replicas per part, for the redundancy rule. The hardened chart
+  # defaults to 2 of each part and ONE exporter.
+  replicas: 2
+
+# Grafana dashboard (grafana-operator GrafanaDashboard CR).
+grafana:
+  # Namespace to create the GrafanaDashboard in. Defaults to the release
+  # namespace. Set this to the Grafana instance's namespace when the
+  # grafana-operator does not honour allowCrossNamespaceImport.
+  namespace: ""
+  folder: "Harbor Observability"
+  # Let a Grafana instance in another namespace import this dashboard.
+  allowCrossNamespaceImport: true
+  # Selects the target Grafana instance. Default matches the SAAP convention
+  # (app: grafana); override per-cluster if the live instance is labelled
+  # differently. NOTE: this is a MAP, so an override deep-merges rather than
+  # replacing — tests/validate.sh asserts an override replaces cleanly.
+  instanceSelector:
+    matchLabels:
+      app: "grafana"
+  datasources:
+    - inputName: "DS_PROMETHEUS"
+      datasourceName: "Prometheus"
+  dashboard:
+    enabled: true
+
+prometheus:
+  monitors:
+    # ⚠️ READ docs/roadmap.md story 0.1 BEFORE TURNING THESE ON.
+    #
+    # Three things must ALL be true before a single alert in this chart can
+    # fire, and at stock defaults only the first is:
+    #   1. Harbor serves the metrics ports   (hardened chart: metrics.enabled: true  ✅)
+    #   2. EXACTLY ONE ServiceMonitor exists (hardened chart: metrics.serviceMonitor.enabled: FALSE ❌
+    #                                         and these: FALSE ❌ — so nothing is scraped)
+    #   3. NetworkPolicy admits Prometheus to port 8001
+    #                                        (hardened chart: networkPolicy.metricsFrom: [] ❌ — nobody)
+    #
+    # Turn on EXACTLY ONE of the two charts' monitors. Both on means every rate
+    # in every rule and panel is doubled, with no error reported anywhere.
+    # With the Stakater hardened Harbor chart: leave these off, set its
+    # metrics.serviceMonitor.enabled=true, and set its networkPolicy.metricsFrom.
+    # Against an upstream goharbor/harbor-helm install: turn these on.
+    serviceMonitor:
+      enabled: false
+      interval: 30s
+      scrapeTimeout: 10s
+      # The parts to scrape. Each serves plain /metrics on its own port 8001.
+      # NOT the ?comp=<part> form Harbor's documentation describes — that form
+      # is not what this chart's Harbor produces, and a monitor written against
+      # it scrapes nothing.
+      parts:
+        - exporter
+        - core
+        - jobservice
+        - registry
+
+  rules:
+    # Extra labels added to every PrometheusRule (for Alertmanager routing, or
+    # to match your Prometheus ruleSelector).
+    labels: {}
+
+    # Minimum request/job rate a ratio alert needs before it may fire. Without
+    # this a registry serving two requests at 03:00, one of which 500s, is at
+    # 50% and pages. Every ratio alert in this chart is gated on it.
+    minRatePerSecond: 0.05
+
+    # Per-story alert blocks are added as each roadmap story is approved and
+    # built. Nothing is enabled that selects a label value which is neither
+    # captured in tests/fixtures/ nor cited in tests/label-values.documented.txt
+    # — tests/check_metrics.py enforces that.
+    harbor: {}
