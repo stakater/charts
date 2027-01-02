@@ -1,22 +1,751 @@
 # promtool unit tests for harbor-observability's alerts.
 #
-# Written BEFORE the rule it covers (red -> green). tests/validate.sh layer 5b
-# fails if any shipped alert has no test here, so a rule cannot be added
-# without one.
+# Written BEFORE the rule each covers (red -> green). tests/validate.sh layer 5b
+# fails if any shipped alert has no test here, so a rule cannot be added without
+# one.
 #
-# Two label values in this chart are CITED from Harbor's source rather than
-# witnessed in tests/fixtures/ (see tests/label-values.documented.txt):
-#   - harbor_jobservice_task_total{status="fail"}
+# Each alert gets TWO assertions: it FIRES on the failure it is for, and it does
+# NOT fire before its `for` has elapsed. An alert that fires the instant a metric
+# dips is as useless as one that never fires.
+#
+# ⚠️ Two label values selected by these rules are CITED from Harbor's source
+# rather than witnessed in tests/fixtures/ (tests/label-values.documented.txt):
+#   - harbor_jobservice_task_total{status="fail"}  (src/jobservice/runner/redis.go:128)
 #   - registry_http_requests_total{code="5.."}
-# Those must be SYNTHESISED here, and the e2e (SA-11153) is what finally
-# witnesses them on a real cluster. A passing test here does not prove the
-# selector matches production — only that the rule's arithmetic is right.
-#
-# No stories are approved yet, so there are no rules and no tests. Each
-# approved story adds its own `tests:` entry.
+# They are SYNTHESISED below. A passing test here proves the rule's arithmetic,
+# NOT that the selector matches production series. Only the e2e, with real things
+# broken, can prove that (tracked as a follow-up).
 rule_files:
   - ../.rendered/rules.yaml
 
 evaluation_interval: 1m
 
-tests: []
+tests:
+  # ======================= Area 1 — can customers pull? ====================
+
+  # Story 1.1. 50% of /v2/ requests are 5xx, well over the 5% threshold, at a
+  # request rate (0.33/s) above the minimum-volume floor.
+  - interval: 1m
+    name: "HarborPullErrorRate fires when /v2/ is returning 5xx"
+    input_series:
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="500",method="GET"}'
+        values: '0+10x30'
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="200",method="GET"}'
+        values: '0+10x30'
+    alert_rule_test:
+      # `for: 5m` has not elapsed two minutes in.
+      - eval_time: 2m
+        alertname: HarborPullErrorRate
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HarborPullErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: harbor
+              harbor_component: core
+            exp_annotations:
+              summary: "Harbor is failing image pulls (50% of /v2/ requests are 5xx)"
+              description: "More than 0.05 of Harbor's OCI distribution API requests are returning 5xx. Customers pulling Stakater images are seeing ImagePullBackOff. Check HarborComponentDown for which part is at fault, then HarborRegistryErrorRate to see whether the registry or the core is the failing hop."
+
+  # Story 1.1 — the minimum-volume guard. THIS is the test that matters most for
+  # this rule: one 500 out of two requests at 03:00 is a 50% error rate and must
+  # NOT page. Without the `and sum(rate(...)) > min` clause this fires.
+  - interval: 1m
+    name: "HarborPullErrorRate does NOT fire on a quiet registry with one error"
+    input_series:
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="500",method="GET"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="200",method="GET"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HarborPullErrorRate
+        exp_alerts: []
+
+  # Story 1.1 — localisation.
+  - interval: 1m
+    name: "HarborRegistryErrorRate fires when the registry 5xxs on the pull path"
+    input_series:
+      - series: 'registry_http_requests_total{handler="blob",code="500",method="get"}'
+        values: '0+10x30'
+      - series: 'registry_http_requests_total{handler="blob",code="200",method="get"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HarborRegistryErrorRate
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HarborRegistryErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: registry
+            exp_annotations:
+              summary: "Harbor's registry is returning 5xx on the pull path (50%)"
+              description: "The registry itself, not just the core, is failing blob or manifest reads. The usual cause is the object store: check HarborStorageSlow. Note this Harbor runs with disableRedirect, so every pulled byte flows through the registry pod."
+
+  # Story 1.1 — 4xx must NOT trip an error-rate alert. A 401 is the first leg of
+  # every authenticated pull and push HEAD checks return 404; in the capture
+  # those 404s alone were 16.6% of core traffic, which is why the upstream
+  # mixin's 4xx-inclusive rule fires on a healthy registry.
+  - interval: 1m
+    name: "HarborPullErrorRate ignores 401 and 404, which are normal registry traffic"
+    input_series:
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="401",method="GET"}'
+        values: '0+10x30'
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="404",method="HEAD"}'
+        values: '0+10x30'
+      - series: 'harbor_core_http_request_total{operation="v2_blob",code="200",method="GET"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HarborPullErrorRate
+        exp_alerts: []
+
+  # Story 1.2. Observations land in the 2.5-to-5s bucket, so p99 is above the
+  # 2.5s threshold (which sits ON a bucket boundary by design).
+  - interval: 1m
+    name: "HarborRegistrySlowManifests fires when p99 manifest read exceeds the threshold"
+    input_series:
+      - series: 'registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="1"}'
+        values: '0+0x40'
+      - series: 'registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="2.5"}'
+        values: '0+0x40'
+      - series: 'registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="5"}'
+        values: '0+10x40'
+      - series: 'registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="+Inf"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborRegistrySlowManifests
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborRegistrySlowManifests
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: registry
+            exp_annotations:
+              summary: "Harbor manifest reads are slow (p99 4.975s)"
+              description: "The 99th percentile manifest read is above 2.5s. Every pull starts with a manifest read, so this is pull latency every client feels. A rollout that times out waiting for an image is an outage even though nothing returned an error."
+
+  # Story 1.3. The summary's 0.9 quantile series, scoped to v2_* operations.
+  - interval: 1m
+    name: "HarborCoreSlow fires on slow token/proxy operations"
+    input_series:
+      - series: 'harbor_core_http_request_duration_seconds{operation="v2_manifest",method="GET",quantile="0.9"}'
+        values: '2+0x40'
+      # An internal probe that is fast: it must not mask the slow v2_* series,
+      # and (scoped out of the selector) must not be the one reported either.
+      - series: 'harbor_core_http_request_duration_seconds{operation="GetPing",method="GET",quantile="0.9"}'
+        values: '0.01+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborCoreSlow
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborCoreSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: core
+              operation: v2_manifest
+            exp_annotations:
+              summary: "Harbor's core is slow on v2_manifest (p90 2s)"
+              description: "The core proxies the OCI distribution API and issues pull tokens. At this latency clients are waiting on authentication before the registry is even reached. Check the database and cache via HarborComponentDown."
+
+  # Story 1.4.
+  - interval: 1m
+    name: "HarborPushErrorRate fires when blob uploads are failing"
+    input_series:
+      - series: 'registry_http_requests_total{handler="blob_upload_chunk",code="500",method="patch"}'
+        values: '0+10x40'
+      - series: 'registry_http_requests_total{handler="blob_upload_chunk",code="202",method="patch"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborPushErrorRate
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HarborPushErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: registry
+            exp_annotations:
+              summary: "Harbor is rejecting image pushes (50% of uploads are 5xx)"
+              description: "Blob uploads are failing, so nothing can publish to this registry. Harbor emits no metric for read-only mode, which silently rejects every push — if no component is down and storage is healthy, check whether read-only mode was left on after a garbage collection."
+
+  # ======================= Area 2 — is Harbor itself up? ===================
+
+  # Story 2.1 — the critical half. `core` is in the pull path.
+  - interval: 1m
+    name: "HarborComponentDown fires critical for a pull-path component"
+    input_series:
+      - series: 'harbor_up{component="core"}'
+        values: '0+0x20'
+      - series: 'harbor_up{component="registry"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HarborComponentDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HarborComponentDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: harbor
+              harbor_component: core
+              component: core
+            exp_annotations:
+              summary: "Harbor's core is down — customers cannot pull"
+              description: "Harbor reports core as unhealthy. This component is in the pull path, so image pulls are failing or about to. Note that `database` and `redis` are the EXTERNAL CloudNativePG cluster and cache supplied by harbor-config, not workloads of the Harbor chart."
+
+  # Story 2.1 — the warning half, and the reason the severity split exists. Our
+  # own capture is this case: trivy down on an instance serving pulls fine with
+  # 17 successful scans behind it. A flat critical would page at 3am for it.
+  - interval: 1m
+    name: "HarborComponentDegraded fires only warning when trivy is down"
+    input_series:
+      - series: 'harbor_up{component="trivy"}'
+        values: '0+0x40'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborComponentDegraded
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborComponentDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: trivy
+              component: trivy
+            exp_annotations:
+              summary: "Harbor's trivy is down (pulls unaffected)"
+              description: "Harbor reports trivy as unhealthy. Pulls and pushes still work: the portal is the web UI, the job service runs background work, and trivy only scans. Fix it in office hours. If trivy is down, vulnerability scanning has stopped — see HarborScansNotRunning."
+      # The critical rule must NOT also fire for trivy.
+      - eval_time: 30m
+        alertname: HarborComponentDown
+        exp_alerts: []
+
+  # Story 2.2 — the deadman. No harbor_up series at all, which is what happens
+  # when the (single) exporter dies: the series VANISHES rather than going to 0,
+  # so HarborComponentDown cannot see it.
+  - interval: 1m
+    name: "HarborMetricsAbsent fires when harbor_up disappears entirely"
+    input_series:
+      - series: 'up{namespace="default",job="harbor-core"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborMetricsAbsent
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HarborMetricsAbsent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: exporter
+            exp_annotations:
+              summary: "Harbor's metrics have stopped arriving — every other Harbor alert is now blind"
+              description: "harbor_up is absent, so the exporter is down, unscraped, or blocked. Check, in order: (1) exactly one of the two charts' ServiceMonitors is enabled; (2) the Harbor chart's networkPolicy.metricsFrom admits your monitoring namespace, which it does NOT by default; (3) the exporter pod. Until this clears, a quiet Harbor dashboard means nothing."
+      # And it must NOT fire while harbor_up is present.
+      - eval_time: 15m
+        alertname: HarborComponentDown
+        exp_alerts: []
+
+  # Story 2.2.
+  - interval: 1m
+    name: "HarborScrapeTargetDown fires when a Harbor target is unreachable"
+    input_series:
+      - series: 'up{namespace="default",job="harbor-registry"}'
+        values: '0+0x20'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborScrapeTargetDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HarborScrapeTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: harbor-registry
+              namespace: default
+              job: harbor-registry
+            exp_annotations:
+              summary: "Prometheus cannot scrape Harbor's harbor-registry"
+              description: "The target exists but the scrape fails. Usually the NetworkPolicy on port 8001: the hardened Harbor chart defaults to networkPolicy.enabled=true with metricsFrom=[], which admits nobody."
+
+  # Story 2.2 — the exporter serving 5xx from its own metrics handler while its
+  # target still reports up, so neither absent() nor up==0 would notice.
+  - interval: 1m
+    name: "HarborExporterErroring fires when the metrics handler returns 5xx"
+    input_series:
+      - series: 'promhttp_metric_handler_requests_total{namespace="default",job="harbor-exporter",code="500"}'
+        values: '0+5x40'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborExporterErroring
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborExporterErroring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: exporter
+            exp_annotations:
+              summary: "Harbor's metrics handler is returning 5xx"
+              description: "A Harbor metrics endpoint is erroring while still being reachable, so the series it serves are stale or partial rather than absent. The exporter reads Harbor's API and database — check HarborComponentDown for the database."
+
+  # Story 2.3 — restarts, from a metric captured on all four Harbor endpoints,
+  # with no kube-state-metrics dependency.
+  - interval: 1m
+    name: "HarborPodRestarting fires after repeated restarts"
+    input_series:
+      - series: 'process_start_time_seconds{namespace="default",job="harbor-registry"}'
+        values: '1 1 1 2 2 2 3 3 3 4 4 4 4 4 4 4 4 4 4 4'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x20'
+    alert_rule_test:
+      # Only one change so far.
+      - eval_time: 4m
+        alertname: HarborPodRestarting
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: HarborPodRestarting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: harbor-registry
+              namespace: default
+              job: harbor-registry
+            exp_annotations:
+              summary: "Harbor's harbor-registry restarted 3 times in 1h"
+              description: "Repeated restarts usually mean an OOMKill or a crash loop. With disableRedirect every pulled byte flows through the registry pod, so a restarting registry is directly customer-visible pull latency and errors."
+
+  # Story 2.3 — off by default; the join needs an explicit `on` because cAdvisor
+  # and kube-state-metrics do not carry identical label sets.
+  - interval: 1m
+    name: "HarborRegistryMemoryHigh fires near the memory limit"
+    input_series:
+      - series: 'container_memory_working_set_bytes{namespace="default",pod="harbor-registry-0",container="registry"}'
+        values: '900+0x40'
+      - series: 'kube_pod_container_resource_limits{namespace="default",pod="harbor-registry-0",container="registry",resource="memory"}'
+        values: '1000+0x40'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborRegistryMemoryHigh
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborRegistryMemoryHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: registry
+              namespace: default
+              pod: harbor-registry-0
+              container: registry
+            exp_annotations:
+              summary: "Harbor's registry is at 90% of its memory limit"
+              description: "The registry pod is approaching its memory limit. Because this Harbor runs with disableRedirect, every pulled byte is proxied through this pod, so an OOMKill here is a customer-visible pull outage. Raise registry.resources.limits.memory or add replicas."
+
+  # Story 2.3 — off by default, kube-state-metrics.
+  - interval: 1m
+    name: "HarborDegradedRedundancy fires when a part drops below its replica count"
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="default",deployment="harbor-core"}'
+        values: '1+0x40'
+      - series: 'kube_deployment_spec_replicas{namespace="default",deployment="harbor-core"}'
+        values: '2+0x40'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborDegradedRedundancy
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborDegradedRedundancy
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: harbor-core
+              namespace: default
+              deployment: harbor-core
+            exp_annotations:
+              summary: "Harbor's harbor-core has lost redundancy (1 of its replicas available)"
+              description: "This part is running below its desired replica count, so the next node drain is an outage rather than a non-event. A Tuesday-afternoon fix, not a 3am one."
+
+  # ======================= Area 3 — background work ========================
+
+  # Story 3.1 — a reactive type with a stale queue.
+  - interval: 1m
+    name: "HarborJobQueueStalled fires when a reactive queue stops draining"
+    input_series:
+      - series: 'harbor_task_queue_latency{type="IMAGE_SCAN"}'
+        values: '4000+0x60'
+      # A scheduled type sitting queued for hours is normal and is deliberately
+      # outside the selector: it must not fire.
+      - series: 'harbor_task_queue_latency{type="GARBAGE_COLLECTION"}'
+        values: '90000+0x60'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HarborJobQueueStalled
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: HarborJobQueueStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: jobservice
+              type: IMAGE_SCAN
+            exp_annotations:
+              summary: "Harbor's IMAGE_SCAN queue is stalled (oldest job waiting 1h 6m 40s)"
+              description: "Jobs of this type are queued and not being worked. Replication going stale leaves an air-gapped customer pulling last month's images while believing they are current; stalled IMAGE_SCAN means new images are unscanned. Check HarborComponentDown for jobservice and redis."
+
+  # Story 3.2 — status="fail" is CITED from source, not captured. Synthesised.
+  - interval: 1m
+    name: "HarborJobFailureRate fires on a failing job type"
+    input_series:
+      - series: 'harbor_jobservice_task_total{status="fail",type="REPLICATION"}'
+        values: '0+10x90'
+      - series: 'harbor_jobservice_task_total{status="success",type="REPLICATION"}'
+        values: '0+10x90'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x90'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HarborJobFailureRate
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HarborJobFailureRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: jobservice
+              type: REPLICATION
+            exp_annotations:
+              summary: "Harbor's REPLICATION jobs are failing (50%)"
+              description: "A job type is failing more often than expected. `stop` is tracked separately and is not a fault — an operator cancelling a garbage collection is not a failure."
+
+  # Story 3.2 — the case the RATIO cannot see, which is the story's own
+  # motivating example. A daily replication that fails every run produces one
+  # increment per day: the rate window expires between increments, so
+  # HarborJobFailureRate never fires. This rule does.
+  - interval: 1m
+    name: "HarborJobNoSuccess fires when a job type stops succeeding at all"
+    input_series:
+      - series: 'harbor_jobservice_task_total{status="success",type="REPLICATION"}'
+        values: '5+0x200'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HarborJobNoSuccess
+        exp_alerts: []
+      - eval_time: 130m
+        alertname: HarborJobNoSuccess
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: jobservice
+              type: REPLICATION
+            exp_annotations:
+              summary: "No Harbor REPLICATION job has succeeded in 24h"
+              description: "This job type has run before on this install but has not succeeded within the window. A replication that fails every single run will show here rather than in HarborJobFailureRate, because one failure per day never accumulates enough samples for a rate."
+      # And the ratio rule must stay silent on this shape, which is the point.
+      - eval_time: 130m
+        alertname: HarborJobFailureRate
+        exp_alerts: []
+
+  # ======================= Area 4 — will it keep working? ==================
+
+  # Story 4.1. Observations above the 5s boundary.
+  - interval: 1m
+    name: "HarborStorageSlow fires when object-store reads are slow"
+    input_series:
+      - series: 'registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="2.5"}'
+        values: '0+0x40'
+      - series: 'registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="5"}'
+        values: '0+0x40'
+      - series: 'registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="10"}'
+        values: '0+10x40'
+      - series: 'registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="+Inf"}'
+        values: '0+10x40'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborStorageSlow
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborStorageSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: registry
+              driver: s3aws
+            exp_annotations:
+              summary: "Harbor's object store is slow (s3aws GetContent p99 9.95s)"
+              description: "The registry's calls to object storage are slow. Because this Harbor proxies every blob, this is pull latency customers feel directly — expect HarborRegistrySlowManifests and possibly HarborRegistryErrorRate to follow. Check ODF."
+
+  # Story 4.2. The -1 "no quota" project must be excluded; the quota'd one at 90%
+  # must fire. This is the exclusion the upstream mixin tried and got wrong by
+  # passing a METRIC name to on(), which takes label names.
+  - interval: 1m
+    name: "HarborProjectQuotaNearlyFull fires, and skips projects with no quota"
+    input_series:
+      - series: 'harbor_project_quota_usage_byte{namespace="default",project_name="quotatest"}'
+        values: '900+0x90'
+      - series: 'harbor_project_quota_byte{namespace="default",project_name="quotatest"}'
+        values: '1000+0x90'
+      # library in the real capture: -1 quota, 268 MB used. Must never fire.
+      - series: 'harbor_project_quota_usage_byte{namespace="default",project_name="library"}'
+        values: '268044494+0x90'
+      - series: 'harbor_project_quota_byte{namespace="default",project_name="library"}'
+        values: '-1+0x90'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x90'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HarborProjectQuotaNearlyFull
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HarborProjectQuotaNearlyFull
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: core
+              namespace: default
+              project_name: quotatest
+            exp_annotations:
+              summary: "Harbor project quotatest is at 90% of its quota"
+              description: "Raise the quota or clean up artifacts before pushes start failing. Projects with no quota set report -1 and are excluded."
+
+  # Story 4.2 — the rule where the -1 exclusion is load-bearing: without it,
+  # 268044494 >= -1 is true and every unlimited project fires forever.
+  - interval: 1m
+    name: "HarborProjectQuotaExceeded fires over quota, never for an unlimited project"
+    input_series:
+      - series: 'harbor_project_quota_usage_byte{namespace="default",project_name="quotatest"}'
+        values: '1100+0x40'
+      - series: 'harbor_project_quota_byte{namespace="default",project_name="quotatest"}'
+        values: '1000+0x40'
+      - series: 'harbor_project_quota_usage_byte{namespace="default",project_name="library"}'
+        values: '268044494+0x40'
+      - series: 'harbor_project_quota_byte{namespace="default",project_name="library"}'
+        values: '-1+0x40'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborProjectQuotaExceeded
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborProjectQuotaExceeded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: core
+              namespace: default
+              project_name: quotatest
+            exp_annotations:
+              summary: "Harbor project quotatest is over its storage quota"
+              description: "Pushes to this project are being rejected. The developer seeing the failure has no Harbor admin access and no way to know a quota caused it, so act on this rather than waiting for a report."
+
+  # ======================= Area 5 — the hardened claim ======================
+
+  # Story 5.1 — the PRIMARY scan alert. Artifacts arriving, scans flat. This is
+  # the shape that queue-latency alerting cannot see: with nothing enqueued, both
+  # queue size and queue latency read 0, exactly like a quiet registry.
+  - interval: 1m
+    name: "HarborScansNotRunning fires when artifacts arrive and nothing scans them"
+    input_series:
+      - series: 'harbor_project_artifact_total{artifact_type="IMAGE",project_name="library",public="true"}'
+        values: '0+1x200'
+      - series: 'harbor_jobservice_task_total{status="success",type="IMAGE_SCAN"}'
+        values: '17+0x200'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HarborScansNotRunning
+        exp_alerts: []
+      - eval_time: 130m
+        alertname: HarborScansNotRunning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: trivy
+            exp_annotations:
+              summary: "New artifacts were pushed to Harbor but no vulnerability scan ran in 6h"
+              description: "Images are arriving and nothing is scanning them, so the 'hardened' claim is unverified for everything pushed since. Check: trivy via HarborComponentDegraded; scan-on-push still enabled on the project; the scan schedule. NOTE this does NOT detect a scanner working against a STALE vulnerability database — Harbor exposes no metric for database age at all (tracked as a follow-up)."
+
+  # Story 5.1 — and it must stay quiet on a genuinely idle registry, where no
+  # artifacts arrive either. Idle is not broken.
+  - interval: 1m
+    name: "HarborScansNotRunning stays quiet on an idle registry"
+    input_series:
+      - series: 'harbor_project_artifact_total{artifact_type="IMAGE",project_name="library",public="true"}'
+        values: '52+0x200'
+      - series: 'harbor_jobservice_task_total{status="success",type="IMAGE_SCAN"}'
+        values: '17+0x200'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x200'
+    alert_rule_test:
+      - eval_time: 130m
+        alertname: HarborScansNotRunning
+        exp_alerts: []
+
+  # Story 5.1 — the secondary.
+  - interval: 1m
+    name: "HarborScanFailureRate fires when scans run and fail"
+    input_series:
+      - series: 'harbor_jobservice_task_total{status="fail",type="IMAGE_SCAN"}'
+        values: '0+10x130'
+      - series: 'harbor_jobservice_task_total{status="success",type="IMAGE_SCAN"}'
+        values: '0+10x130'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x130'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HarborScanFailureRate
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: HarborScanFailureRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: trivy
+            exp_annotations:
+              summary: "Harbor vulnerability scans are failing (50%)"
+              description: "Scan jobs are running but failing. Artifacts pushed while this persists carry no vulnerability report, so the product claim is unverified for them. Check the Trivy adapter's logs and whether its vulnerability database can be reached or mirrored."
+
+  # Story 5.3. self_registration="true" is the one value a healthy capture can
+  # never contain, by definition — it is the state the alert defends against.
+  - interval: 1m
+    name: "HarborSelfRegistrationEnabled fires when anonymous signup is turned on"
+    input_series:
+      - series: 'harbor_system_info{auth_mode="db_auth",harbor_version="v2.16.0",self_registration="true"}'
+        values: '1+0x40'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HarborSelfRegistrationEnabled
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HarborSelfRegistrationEnabled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: core
+              auth_mode: db_auth
+              harbor_version: v2.16.0
+              self_registration: "true"
+            exp_annotations:
+              summary: "Harbor is accepting anonymous self-registration"
+              description: "Someone has enabled self-registration on a product registry. Anyone who can reach the portal can now create an account. Turn it off in Administration > Configuration > Authentication unless this was deliberate."
+
+  # Story 5.3 — and silent in the normal state, which is what the capture shows.
+  - interval: 1m
+    name: "HarborSelfRegistrationEnabled stays quiet when signup is off"
+    input_series:
+      - series: 'harbor_system_info{auth_mode="db_auth",harbor_version="v2.16.0",self_registration="false"}'
+        values: '1+0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HarborSelfRegistrationEnabled
+        exp_alerts: []
+
+  # ======================= Area 6 — outside-in =============================
+
+  # Story 6.1 — the only alert that catches a broken Route, which breaks every
+  # customer pull while every in-cluster signal stays green.
+  - interval: 1m
+    name: "HarborUnreachable fires when the public endpoint fails"
+    input_series:
+      - series: 'probe_success{instance="https://registry.example.com/v2/"}'
+        values: '0+0x20'
+      # Harbor itself is perfectly healthy — which is exactly the trap.
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x20'
+      - series: 'harbor_up{component="registry"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HarborUnreachable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HarborUnreachable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: harbor
+              harbor_component: route
+              instance: https://registry.example.com/v2/
+            exp_annotations:
+              summary: "Harbor is unreachable from outside the cluster"
+              description: "A synthetic pull against https://registry.example.com/v2/ is failing. Every customer's kubelet is seeing the same thing, while in-cluster signals may all look healthy. Check the Route, DNS, and the TLS certificate. If harbor_up is all 1s, the fault is in front of Harbor, not in it."
+      # Nothing in-cluster notices. That is the whole point of story 6.1.
+      - eval_time: 10m
+        alertname: HarborComponentDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HarborPullErrorRate
+        exp_alerts: []
+
+  # Story 6.1 — certificate expiry, roughly 10 days out.
+  - interval: 1m
+    name: "HarborCertExpiringSoon fires inside the renewal window"
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{instance="https://registry.example.com/v2/"}'
+        values: '864000+0x90'
+      - series: 'harbor_up{component="core"}'
+        values: '1+0x90'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HarborCertExpiringSoon
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HarborCertExpiringSoon
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rulesgroup: harbor
+              harbor_component: route
+              instance: https://registry.example.com/v2/
+            exp_annotations:
+              summary: "Harbor's TLS certificate expires in 10 days"
+              description: "Renew it before it expires, or every customer pull fails at once with a TLS error. If cert-manager owns this certificate, check its Certificate resource and issuer."

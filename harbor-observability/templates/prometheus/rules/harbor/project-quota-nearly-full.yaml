@@ -1,0 +1,50 @@
+{{- if and (.Values.prometheus.rules.harbor.projectQuotaNearlyFull) (.Values.prometheus.rules.harbor.projectQuotaNearlyFull.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.projectQuotaNearlyFull }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-project-quota-nearly-full
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.quota
+      rules:
+        # Roadmap story 4.2. The failure mode this prevents: a push rejected at
+        # the end of a CI pipeline with a quota error, seen by a developer with
+        # no Harbor admin access and no idea that a quota is what broke it.
+        #
+        # harbor_project_quota_byte is -1 for "no quota". On THIS rule the
+        # exclusion is strictly a no-op — a -1 quota gives a negative ratio,
+        # which cannot exceed the threshold — but it is carried anyway so that
+        # nobody reads the pair of rules and "simplifies" it away from
+        # HarborProjectQuotaExceeded, where it IS load-bearing.
+        #
+        # The join carries `namespace` as well as `project_name`: without it a
+        # Prometheus seeing two Harbor releases gets many-to-many errors.
+        # The upstream mixin writes on(harbor_project_quota_usage_byte), which
+        # is a METRIC name where on() takes label names — so its rule matches
+        # nothing and can never fire.
+        #
+        # Ratio of GAUGES, so no minimum-volume guard applies.
+        - alert: HarborProjectQuotaNearlyFull
+          expr: |
+            (
+              harbor_project_quota_usage_byte / harbor_project_quota_byte
+            ) > {{ $r.threshold }}
+            unless on(namespace, project_name) harbor_project_quota_byte == -1
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: core
+          annotations:
+            summary: "Harbor project {{`{{ $labels.project_name }}`}} is at {{`{{ $value | humanizePercentage }}`}} of its quota"
+            description: "Raise the quota or clean up artifacts before pushes start failing. Projects with no quota set report -1 and are excluded."
+{{- end }}

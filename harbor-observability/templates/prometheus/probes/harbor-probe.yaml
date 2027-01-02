@@ -1,0 +1,36 @@
+{{- if and (.Values.prometheus.monitors.probe) (.Values.prometheus.monitors.probe.enabled) }}
+{{- $p := .Values.prometheus.monitors.probe }}
+{{- if not $p.target }}
+{{- fail "prometheus.monitors.probe.enabled is true but prometheus.monitors.probe.target is empty: set the PUBLIC address clients pull from (the same host as the Harbor chart's externalURL). The chart cannot guess it." }}
+{{- end }}
+{{- /*
+Roadmap story 6.1 — the only thing in this chart measured from OUTSIDE the
+cluster. A broken Route, an expired certificate, DNS, or an externalURL that
+does not match reality produces ImagePullBackOff at every customer while
+harbor_up reads all 1s, the request rate goes flat (indistinguishable from a
+quiet night), and nothing else here fires.
+
+The module must treat Harbor's /v2/ response as success. An unauthenticated
+GET /v2/ answers 401 WITH a Www-Authenticate challenge — that is the protocol
+working, not a failure — so a plain http_2xx module reports probe_success 0 on
+a perfectly healthy registry. See the README: the blackbox exporter's module
+needs valid_status_codes [200, 401].
+*/}}
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: {{ include "harbor-observability.fullname" . }}
+  namespace: {{ include "harbor-observability.namespace" . }}
+  labels:
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+spec:
+  interval: {{ $p.interval }}
+  scrapeTimeout: {{ $p.scrapeTimeout }}
+  module: {{ $p.module }}
+  prober:
+    url: {{ $p.proberUrl }}
+  targets:
+    staticConfig:
+      static:
+        - {{ $p.target | quote }}
+{{- end }}

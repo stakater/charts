@@ -1,0 +1,47 @@
+{{- if and (.Values.prometheus.rules.harbor.jobFailureRate) (.Values.prometheus.rules.harbor.jobFailureRate.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.jobFailureRate }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-job-failure-rate
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.jobs
+      rules:
+        # Roadmap story 3.2. A RATIO, not a count: a registry doing ten thousand
+        # jobs an hour always has some failures, and a count-based rule on that
+        # is a pager people learn to ignore.
+        #
+        # status="fail" — lowercase, from src/jobservice/runner/redis.go:128 at
+        # v2.16.0. NOT Harbor's own job-status enum, which says "Error". The
+        # obvious guesses (error, failed, Error) all match nothing, silently,
+        # forever. tests/check_metrics.py enforces this.
+        #
+        # sum by (type, status) BEFORE dividing: the counter is per jobservice
+        # pod across two replicas and resets on restart.
+        - alert: HarborJobFailureRate
+          expr: |
+            (
+              sum by (type) (rate(harbor_jobservice_task_total{status="fail"}[30m]))
+              /
+              sum by (type) (rate(harbor_jobservice_task_total[30m]))
+            ) > {{ $r.threshold }}
+            and
+            sum by (type) (rate(harbor_jobservice_task_total[30m])) > {{ .Values.prometheus.rules.minRatePerSecond }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: jobservice
+          annotations:
+            summary: "Harbor's {{`{{ $labels.type }}`}} jobs are failing ({{`{{ $value | humanizePercentage }}`}})"
+            description: "A job type is failing more often than expected. `stop` is tracked separately and is not a fault — an operator cancelling a garbage collection is not a failure."
+{{- end }}

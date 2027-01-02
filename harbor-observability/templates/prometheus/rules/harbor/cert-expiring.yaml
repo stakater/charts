@@ -1,0 +1,36 @@
+{{- if and (.Values.prometheus.monitors.probe) (.Values.prometheus.monitors.probe.enabled) (.Values.prometheus.rules.harbor.certExpiringSoon) (.Values.prometheus.rules.harbor.certExpiringSoon.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.certExpiringSoon }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-cert-expiring
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.outside-in
+      rules:
+        # Roadmap story 6.1. Harbor emits no certificate metric of its own — the
+        # certificate belongs to harbor-config's Route — so this is only
+        # available through the probe. An expired certificate breaks every
+        # customer pull at once, and it is the most predictable outage there is,
+        # which makes not alerting on it indefensible.
+        - alert: HarborCertExpiringSoon
+          expr: |
+            (probe_ssl_earliest_cert_expiry{instance="{{ .Values.prometheus.monitors.probe.target }}"} - time())
+            / 86400 < {{ $r.thresholdDays }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: route
+          annotations:
+            summary: "Harbor's TLS certificate expires in {{`{{ $value | printf \"%.0f\" }}`}} days"
+            description: "Renew it before it expires, or every customer pull fails at once with a TLS error. If cert-manager owns this certificate, check its Certificate resource and issuer."
+{{- end }}

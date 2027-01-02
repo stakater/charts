@@ -1,0 +1,40 @@
+{{- if and (.Values.prometheus.rules.harbor.degradedRedundancy) (.Values.prometheus.rules.harbor.degradedRedundancy.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.degradedRedundancy }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-degraded-redundancy
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.workload
+      rules:
+        # Roadmap story 2.3. OFF BY DEFAULT — needs kube-state-metrics, and a
+        # customer who deliberately runs one replica of each part must leave it
+        # off. No critical variant: zero replicas already pages through
+        # HarborPullErrorRate and HarborComponentDown.
+        #
+        # The hardened chart runs two of core, jobservice, portal, registry AND
+        # trivy — and exactly ONE exporter, which this alert cannot help with
+        # (see HarborMetricsAbsent).
+        - alert: HarborDegradedRedundancy
+          expr: |
+            kube_deployment_status_replicas_available{namespace="{{ $ns }}",deployment=~"{{ .Values.harbor.release }}-.*"}
+            <
+            kube_deployment_spec_replicas{namespace="{{ $ns }}",deployment=~"{{ .Values.harbor.release }}-.*"}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: "{{`{{ $labels.deployment }}`}}"
+          annotations:
+            summary: "Harbor's {{`{{ $labels.deployment }}`}} has lost redundancy ({{`{{ $value }}`}} of its replicas available)"
+            description: "This part is running below its desired replica count, so the next node drain is an outage rather than a non-event. A Tuesday-afternoon fix, not a 3am one."
+{{- end }}

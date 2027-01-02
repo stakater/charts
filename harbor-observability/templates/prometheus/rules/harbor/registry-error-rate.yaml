@@ -1,0 +1,41 @@
+{{- if and (.Values.prometheus.rules.harbor.registryErrorRate) (.Values.prometheus.rules.harbor.registryErrorRate.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.registryErrorRate }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-registry-error-rate
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.pull
+      rules:
+        # Roadmap story 1.1, the localising signal — warning on purpose. The
+        # page is HarborPullErrorRate; this says which hop is at fault.
+        # handler values are captured: base, blob, blob_upload,
+        # blob_upload_chunk, manifest (+ catalog and tags, registered but
+        # untrafficked in the capture). blob and manifest are the pull path.
+        - alert: HarborRegistryErrorRate
+          expr: |
+            (
+              sum(rate(registry_http_requests_total{handler=~"blob|manifest",code=~"5.."}[5m]))
+              /
+              sum(rate(registry_http_requests_total{handler=~"blob|manifest"}[5m]))
+            ) > {{ $r.threshold }}
+            and
+            sum(rate(registry_http_requests_total{handler=~"blob|manifest"}[5m])) > {{ .Values.prometheus.rules.minRatePerSecond }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: registry
+          annotations:
+            summary: "Harbor's registry is returning 5xx on the pull path ({{`{{ $value | humanizePercentage }}`}})"
+            description: "The registry itself, not just the core, is failing blob or manifest reads. The usual cause is the object store: check HarborStorageSlow. Note this Harbor runs with disableRedirect, so every pulled byte flows through the registry pod."
+{{- end }}

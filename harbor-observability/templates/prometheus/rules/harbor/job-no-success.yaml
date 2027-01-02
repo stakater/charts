@@ -1,0 +1,45 @@
+{{- if and (.Values.prometheus.rules.harbor.jobNoSuccess) (.Values.prometheus.rules.harbor.jobNoSuccess.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.jobNoSuccess }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-job-no-success
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.jobs
+      rules:
+        # Roadmap story 3.2 — the rule that actually catches the story's own
+        # motivating example, which the failure RATIO cannot.
+        #
+        # {status="fail"} does not exist until the first failure creates it, and
+        # rate()/increase() report nothing from a single sample. So a DAILY
+        # replication that fails EVERY run produces one increment per day: the
+        # ratio window expires between increments and HarborJobFailureRate never
+        # fires. "No success in N hours" does.
+        #
+        # Known limit: if the series is absent ENTIRELY — the job type has never
+        # run on this install — this matches nothing. That is deliberate: a
+        # customer who has never configured replication should not be paged
+        # about it. Total metric loss is HarborMetricsAbsent's job.
+        - alert: HarborJobNoSuccess
+          expr: |
+            sum by (type) (
+              increase(harbor_jobservice_task_total{status="success",type=~"{{ $r.types }}"}[{{ $r.window }}])
+            ) == 0
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: jobservice
+          annotations:
+            summary: "No Harbor {{`{{ $labels.type }}`}} job has succeeded in {{ $r.window }}"
+            description: "This job type has run before on this install but has not succeeded within the window. A replication that fails every single run will show here rather than in HarborJobFailureRate, because one failure per day never accumulates enough samples for a rate."
+{{- end }}

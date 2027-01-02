@@ -1,0 +1,42 @@
+{{- if and (.Values.prometheus.rules.harbor.pushErrorRate) (.Values.prometheus.rules.harbor.pushErrorRate.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.pushErrorRate }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-push-error-rate
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.push
+      rules:
+        # Roadmap story 1.4. Story 1.1's SLI deliberately covers blob and
+        # manifest READS, so nothing else picks up the upload handlers — yet
+        # the capture shows 168 upload requests against 93 blob reads. Pushes
+        # are the majority of this registry's write traffic, and the image
+        # factory publishes here: a registry that serves pulls while rejecting
+        # pushes breaks the supply line that fills it.
+        - alert: HarborPushErrorRate
+          expr: |
+            (
+              sum(rate(registry_http_requests_total{handler=~"blob_upload|blob_upload_chunk",code=~"5.."}[5m]))
+              /
+              sum(rate(registry_http_requests_total{handler=~"blob_upload|blob_upload_chunk"}[5m]))
+            ) > {{ $r.threshold }}
+            and
+            sum(rate(registry_http_requests_total{handler=~"blob_upload|blob_upload_chunk"}[5m])) > {{ .Values.prometheus.rules.minRatePerSecond }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: registry
+          annotations:
+            summary: "Harbor is rejecting image pushes ({{`{{ $value | humanizePercentage }}`}} of uploads are 5xx)"
+            description: "Blob uploads are failing, so nothing can publish to this registry. Harbor emits no metric for read-only mode, which silently rejects every push — if no component is down and storage is healthy, check whether read-only mode was left on after a garbage collection."
+{{- end }}

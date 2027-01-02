@@ -1,0 +1,46 @@
+{{- if and (.Values.prometheus.rules.harbor.jobQueueStalled) (.Values.prometheus.rules.harbor.jobQueueStalled.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.jobQueueStalled }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-job-queue-stalled
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.jobs
+      rules:
+        # Roadmap story 3.1. harbor_task_queue_latency is how long ago the
+        # oldest unstarted job of a type was enqueued — a better signal than
+        # queue SIZE, which is fine when the queue drains fast and terrible
+        # when it is not moving, with no way to tell which from the number.
+        #
+        # REACTIVE TYPES ONLY. All 18 type values are captured, but 17 of 18
+        # were idle in the capture, so there is no evidence from which to set 18
+        # thresholds — and a values map of 18 guessed numbers is 18 numbers
+        # nobody will ever tune. SCHEDULER is permanently periodic;
+        # GARBAGE_COLLECTION and RETENTION legitimately sit queued for hours;
+        # DEMO is a test fixture.
+        #
+        # An earlier draft paired this with "size rising while concurrency is
+        # zero". That was dropped: harbor_task_concurrency exists only for types
+        # that have RUN (2 of 18 in the capture), so for WEBHOOK, REPLICATION and
+        # RETENTION the series is absent rather than 0 and the join matches
+        # nothing — the same class of silent no-op this chart exists to avoid.
+        - alert: HarborJobQueueStalled
+          expr: harbor_task_queue_latency{type=~"{{ $r.types }}"} > {{ $r.thresholdSeconds }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: jobservice
+          annotations:
+            summary: "Harbor's {{`{{ $labels.type }}`}} queue is stalled (oldest job waiting {{`{{ $value | humanizeDuration }}`}})"
+            description: "Jobs of this type are queued and not being worked. Replication going stale leaves an air-gapped customer pulling last month's images while believing they are current; stalled IMAGE_SCAN means new images are unscanned. Check HarborComponentDown for jobservice and redis."
+{{- end }}

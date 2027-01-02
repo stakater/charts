@@ -1,0 +1,55 @@
+{{- if and (.Values.prometheus.rules.harbor.scansNotRunning) (.Values.prometheus.rules.harbor.scansNotRunning.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.scansNotRunning }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-scans-not-running
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.scanning
+      rules:
+        # Roadmap story 5.1 — the PRIMARY scan alert, and the reason Area 5
+        # exists. Customers buy these images because they are scanned; a
+        # registry that serves bytes quickly while silently not scanning is
+        # selling a claim it cannot back, and nothing in Areas 1-4 would notice.
+        #
+        # An earlier draft alerted on "scan queue latency high while the queue is
+        # non-empty". That CANNOT see the dangerous case. The failure that
+        # matters is scans no longer being ENQUEUED — scan-on-push switched off,
+        # a broken webhook, a changed policy — which leaves queue latency 0,
+        # queue size 0 and a flat task counter: identical to a quiet registry.
+        # Our own capture showed the adjacent version: with Trivy at zero
+        # replicas Harbor REFUSED the scan at the API and enqueued no job at
+        # all, so there was neither a failure nor a queue to observe.
+        #
+        # "Artifacts grew and scan jobs did not" is buildable from two captured
+        # metrics and is the signal that actually works.
+        #
+        # delta(), not increase(): harbor_project_artifact_total is a GAUGE that
+        # decreases when artifacts are deleted.
+        - alert: HarborScansNotRunning
+          expr: |
+            (
+              sum(delta(harbor_project_artifact_total[{{ $r.window }}])) > 0
+            )
+            and
+            (
+              sum(increase(harbor_jobservice_task_total{type="IMAGE_SCAN"}[{{ $r.window }}])) == 0
+            )
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: trivy
+          annotations:
+            summary: "New artifacts were pushed to Harbor but no vulnerability scan ran in {{ $r.window }}"
+            description: "Images are arriving and nothing is scanning them, so the 'hardened' claim is unverified for everything pushed since. Check: trivy via HarborComponentDegraded; scan-on-push still enabled on the project; the scan schedule. NOTE this does NOT detect a scanner working against a STALE vulnerability database — Harbor exposes no metric for database age at all (tracked as a follow-up)."
+{{- end }}

@@ -1,0 +1,43 @@
+{{- if and (.Values.prometheus.rules.harbor.coreSlow) (.Values.prometheus.rules.harbor.coreSlow.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.coreSlow }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-core-slow
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.token
+      rules:
+        # Roadmap story 1.3 — the token path. Every docker pull asks the core
+        # for a token first, so a healthy registry behind a slow core serves
+        # nothing.
+        #
+        # This metric is a SUMMARY with precomputed quantiles and no buckets:
+        # histogram_quantile does not apply, and quantiles cannot be averaged
+        # or summed across pods. `max by` is the only honest aggregation. It is
+        # also keyed by `operation`, so it must be scoped to v2_* first or the
+        # max is whatever the slowest admin call happens to be — GetPing (277
+        # samples in the capture) and GetHealth are internal probes that
+        # otherwise dominate.
+        - alert: HarborCoreSlow
+          expr: |
+            max by (operation) (
+              harbor_core_http_request_duration_seconds{operation=~"v2_.*",quantile="0.9"}
+            ) > {{ $r.thresholdSeconds }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: core
+          annotations:
+            summary: "Harbor's core is slow on {{`{{ $labels.operation }}`}} (p90 {{`{{ $value | humanizeDuration }}`}})"
+            description: "The core proxies the OCI distribution API and issues pull tokens. At this latency clients are waiting on authentication before the registry is even reached. Check the database and cache via HarborComponentDown."
+{{- end }}

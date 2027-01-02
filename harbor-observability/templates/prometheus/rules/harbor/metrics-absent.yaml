@@ -1,0 +1,38 @@
+{{- if and (.Values.prometheus.rules.harbor.metricsAbsent) (.Values.prometheus.rules.harbor.metricsAbsent.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.metricsAbsent }}
+{{- $ns := include "harbor-observability.namespace" . }}
+{{- $jobs := printf "%s-(core|jobservice|registry|exporter)" .Values.harbor.release }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-metrics-absent
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.deadman
+      rules:
+        # Roadmap story 2.2 — the alert that stops every other alert being a
+        # lie. Each one of them is built on series that simply VANISH when the
+        # exporter or a scrape breaks, and a dashboard of empty graphs looks
+        # exactly like a quiet night.
+        #
+        # The hardened Harbor chart runs TWO of every other part and exactly
+        # ONE exporter, and the exporter is the single source for all of
+        # Areas 2, 3, 4 and half of 5.
+        - alert: HarborMetricsAbsent
+          expr: absent(harbor_up)
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: exporter
+          annotations:
+            summary: "Harbor's metrics have stopped arriving — every other Harbor alert is now blind"
+            description: "harbor_up is absent, so the exporter is down, unscraped, or blocked. Check, in order: (1) exactly one of the two charts' ServiceMonitors is enabled; (2) the Harbor chart's networkPolicy.metricsFrom admits your monitoring namespace, which it does NOT by default; (3) the exporter pod. Until this clears, a quiet Harbor dashboard means nothing."
+{{- end }}

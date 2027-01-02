@@ -1,0 +1,1110 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "title": "Harbor Observability",
+  "uid": "harbor-observability",
+  "tags": [
+    "harbor",
+    "registry",
+    "stakater"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "annotations": {
+    "list": [
+      {
+        "name": "Harbor version changes",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "enable": true,
+        "iconColor": "blue",
+        "expr": "changes(harbor_system_info[1h]) > 0",
+        "titleFormat": "Harbor upgraded"
+      }
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Can people pull?  (roadmap stories 1.1, 1.2, 6.1)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Pull success rate \u2014 the SLI",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "1 - (sum(rate(harbor_core_http_request_total{operation=~\"v2_.*\",code=~\"5..\"}[5m])) / sum(rate(harbor_core_http_request_total{operation=~\"v2_.*\"}[5m])))",
+          "legendFormat": "non-5xx share",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Measured on the CORE's v2_* operations, not the registry's handlers: the core proxies the whole /v2/ API and answers 404s the registry never sees, so a registry-only SLI is one hop short."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Reachable from outside?",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "probe_success",
+          "legendFormat": "probe_success",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Story 6.1. Empty unless prometheus.monitors.probe is enabled. This is the only panel that can show a broken Route or an expired certificate \u2014 every other panel here is measured inside the cluster and would look healthy."
+    },
+    {
+      "id": 4,
+      "type": "state-timeline",
+      "title": "Harbor components up",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_up",
+          "legendFormat": "{{ component }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "harbor_up is the EXPORTER's view, cached for exporter.cacheDuration (23s by default), and it DISAPPEARS rather than going to 0 when the exporter dies."
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "/v2/ request rate by status code",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (code) (rate(harbor_core_http_request_total{operation=~\"v2_.*\"}[5m]))",
+          "legendFormat": "{{ code }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "4xx is shown SEPARATELY from 5xx on purpose. A 401 is the first leg of every authenticated pull, and normal push HEAD existence checks return 404 \u2014 in the capture those 404s alone were 16.6% of core traffic. Only 5xx is alerted."
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Registry request rate by handler",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (handler) (rate(registry_http_requests_total[5m]))",
+          "legendFormat": "{{ handler }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Captured handlers: base, blob, blob_upload, blob_upload_chunk, manifest. catalog and tags are registered too and appear once anyone lists them."
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Pull latency p99 by handler",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_request_duration_seconds_bucket[10m])))",
+          "legendFormat": "{{ handler }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Buckets are 0.005 \u2026 1, 2.5, 5, 10, 25, 60, +Inf. A threshold off a bucket boundary is linear interpolation that moves with traffic mix, not latency. Only `manifest` is alerted; blob latency is a function of blob size and client bandwidth, so alerting it would page on a big pull over a slow link."
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Response size p99 by handler",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_response_size_bytes_bucket[10m])))",
+          "legendFormat": "{{ handler }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Read with the latency panel: a slow large blob and a slow small manifest are different faults, and the percentile alone hides which one you have."
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "Can the factory push?  (story 1.4)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Upload request rate by status",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (code) (rate(registry_http_requests_total{handler=~\"blob_upload|blob_upload_chunk\"}[5m]))",
+          "legendFormat": "{{ code }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "In the capture there were 168 upload requests against 93 blob reads \u2014 pushes are the majority of this registry's write traffic, and story 1.1's SLI excludes them. Harbor emits NO metric for read-only mode, which silently rejects every push."
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Request size p99 (uploads)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le, handler) (rate(registry_http_request_size_bytes_bucket[10m])))",
+          "legendFormat": "{{ handler }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "The token path \u2014 core  (story 1.3)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Core p90 duration by operation (summary)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 33
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (operation) (harbor_core_http_request_duration_seconds{operation=~\"v2_.*\",quantile=\"0.9\"})",
+          "legendFormat": "{{ operation }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "A Prometheus SUMMARY: precomputed quantiles, NO buckets. histogram_quantile does not apply and quantiles cannot be averaged or summed across pods \u2014 `max by` is the only honest aggregation. Scoped to v2_* because unscoped the max is whatever the slowest admin call is (GetPing had 277 samples in the capture)."
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Core in-flight requests",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 33
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_core_http_inflight_requests",
+          "legendFormat": "in-flight",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "This metric has NO labels at all \u2014 Harbor's docs claim an `operation` label that does not exist \u2014 so there is no per-operation breakdown. No alert: with disableRedirect, blob transfers stream through the core, so high in-flight is normal during a large pull, and the only value ever observed was 0."
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Object storage  (story 4.1)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 41
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Storage action p99 by action",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 42
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le, action) (rate(registry_storage_action_seconds_bucket[10m])))",
+          "legendFormat": "{{ action }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Action values are CAPITALISED: Delete, GetContent, List, Move, PutContent, Stat. The driver reads `s3aws` against ODF, SeaweedFS and AWS alike. The histogram tops out at le=10 then +Inf, so p99 can never report worse than 10s. There is NO error label, so storage failures are not visible here \u2014 they surface as registry 5xx."
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Blob descriptor cache hit ratio",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 42
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum(rate(registry_storage_cache_total{type=\"Hit\"}[10m])) / sum(rate(registry_storage_cache_total{type=\"Request\"}[10m]))",
+          "legendFormat": "hit ratio",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Type values are capitalised (Hit, Miss, Request) and `Request` is the denominator, not Hit+Miss. This is the blob DESCRIPTOR cache, not a blob data cache \u2014 a low hit ratio is not a bandwidth problem."
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Background work \u2014 job service  (stories 3.1, 3.2)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 50
+      },
+      "panels": []
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Queue latency by type (oldest waiting job)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 51
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_task_queue_latency",
+          "legendFormat": "{{ type }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "How long ago the oldest unstarted job of a type was enqueued \u2014 a better signal than queue size, which looks fine when draining fast and terrible when stuck, with no way to tell from the number. Only the REACTIVE types are alerted: SCHEDULER is permanently periodic, and GARBAGE_COLLECTION and RETENTION legitimately sit queued for hours."
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Queue size by type",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 51
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_task_queue_size",
+          "legendFormat": "{{ type }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "17 of 18 types were idle in the capture, which is why there is no per-type threshold map \u2014 there was no evidence from which to set one."
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Job outcomes by type and status",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 59
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (type, status) (rate(harbor_jobservice_task_total[30m]))",
+          "legendFormat": "{{ type }} / {{ status }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "status is success / fail / stop \u2014 LOWERCASE, from src/jobservice/runner/redis.go:128-155 at v2.16.0. NOT Harbor's own job-status enum, which says \"Success\"/\"Error\"/\"Stopped\". `stop` is an operator cancelling a job, not a fault."
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Job service workers",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 59
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_jobservice_info",
+          "legendFormat": "{{ pool }} ({{ workers }} workers)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Never join on the `node` label: it is pod-name-plus-IP and churns on every rollout. harbor_task_concurrency exists only for types that have RUN (2 of 18 in the capture), so it cannot be used to detect absent workers."
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Is the hardened claim still true?  (stories 5.1, 5.2)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "panels": []
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Scan jobs vs artifacts pushed",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 68
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum(increase(harbor_jobservice_task_total{type=\"IMAGE_SCAN\"}[6h]))",
+          "legendFormat": "scan jobs / 6h",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum(delta(harbor_project_artifact_total[6h]))",
+          "legendFormat": "artifacts added / 6h",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "The alert is 'artifacts grew and scans did not'. The dangerous failure is scans no longer being ENQUEUED (scan-on-push off, a broken webhook), which leaves queue latency 0, queue size 0 and a flat counter \u2014 identical to a quiet registry. delta(), not increase(): harbor_project_artifact_total is a GAUGE. \u26a0\ufe0f NOTHING here detects a scanner working against a STALE vulnerability database \u2014 Harbor exposes no metric for it (tracked as a follow-up)."
+    },
+    {
+      "id": 25,
+      "type": "state-timeline",
+      "title": "Trivy adapter up",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 68
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_up{component=\"trivy\"}",
+          "legendFormat": "trivy",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Liveness only. The Trivy adapter does serve /metrics on port 8080, but it contains nothing but Go runtime and process metrics \u2014 no scan counters and no vulnerability-database timestamp."
+    },
+    {
+      "id": 26,
+      "type": "row",
+      "title": "Capacity and growth  (stories 4.2, 4.3)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 76
+      },
+      "panels": []
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Project quota usage",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 77
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_project_quota_usage_byte",
+          "legendFormat": "{{ project_name }} used",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_project_quota_byte > 0",
+          "legendFormat": "{{ project_name }} quota",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "harbor_project_quota_byte is -1 for 'no quota', filtered out here with > 0. Without that filter every unlimited project plots as -1."
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Total storage consumption",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 77
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_statistics_total_storage_consumption",
+          "legendFormat": "total",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "UNDOCUMENTED upstream but present on the exporter. In the capture it was byte-identical to the sum of per-project quota usage, so the claim that it counts more than that is a hypothesis, not a finding. NOTE: this is not bucket capacity \u2014 nothing here can answer 'are we about to run out of space'."
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Artifacts and repositories by project",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 85
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_project_artifact_total",
+          "legendFormat": "{{ project_name }} artifacts ({{ artifact_type }})",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "harbor_project_repo_total",
+          "legendFormat": "{{ project_name }} repos",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "A project with zero artifacts emits NO artifact series at all (quotatest was missing entirely from the capture) while repo_total does emit a 0 for it \u2014 so expect gaps rather than zeroes."
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "Pulls by project",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 85
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "delta(harbor_artifact_pulled[1h])",
+          "legendFormat": "{{ project_name }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "delta(), not rate(): harbor_artifact_pulled is a GAUGE holding a cumulative count that DECREASES when artifacts are deleted. It also lags by exporter.cacheDuration. There is no per-client or per-repository label anywhere in Harbor, so 'who is pulling' cannot be answered (tracked as a follow-up)."
+    },
+    {
+      "id": 31,
+      "type": "row",
+      "title": "Workload health  (stories 2.2, 2.3)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 93
+      },
+      "panels": []
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Restarts per part",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 94
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "changes(process_start_time_seconds[1h])",
+          "legendFormat": "{{ job }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "process_start_time_seconds is captured on all four Harbor endpoints and needs no extra exporter \u2014 unlike kube-state-metrics, which is not on every cluster."
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Metrics handler status",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 94
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum by (code) (rate(promhttp_metric_handler_requests_total[15m]))",
+          "legendFormat": "{{ code }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "The exporter queries Harbor's API and database, so it can serve 5xx from its own /metrics handler while its scrape target still reports up. Codes 200, 500 and 503 were all present in the capture."
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Go heap in use",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 102
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "go_memstats_heap_inuse_bytes",
+          "legendFormat": "{{ job }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 35,
+      "type": "timeseries",
+      "title": "Goroutines",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 102
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "go_goroutines",
+          "legendFormat": "{{ job }}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {}
+    }
+  ],
+  "description": "Harbor \u2014 the registry customers pull Stakater's products from. Read docs/roadmap.md for the story behind each panel. Every selector here is pinned to the Harbor release in the chart's appVersion; tests/validate.sh fails if they drift apart."
+}

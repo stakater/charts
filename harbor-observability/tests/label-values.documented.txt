@@ -56,3 +56,19 @@ harbor_jobservice_task_total type=EVENT_REPLICATION
 harbor_jobservice_task_total type=IMAGE_REPLICATE
 harbor_jobservice_task_total type=WEBHOOK
 harbor_jobservice_task_total type=RETENTION
+
+# --- Security posture (roadmap story 5.3) ---
+# The capture has self_registration="false" only, because the instance had it off — which
+# is the state the alert exists to defend. The alert has to select "true", the state we
+# never want, so that value cannot come from a healthy capture by definition.
+# Source: Harbor's metrics reference documents harbor_system_info's self_registration as
+# (true,false) — https://goharbor.io/docs/edge/administration/metrics/ — and it mirrors
+# the `self_registration` field of GET /api/v2.0/systeminfo, which the capture shows as
+# false. Confirmed present as a LABEL in fixtures/exporter-metrics.txt.
+harbor_system_info self_registration=true
+
+# --- Resource limits (roadmap story 2.3) ---
+# kube-state-metrics splits limits by resource type; we want memory. KSM is not in the
+# fixtures at all (it is a separate exporter), so neither is this value.
+# https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md
+kube_pod_container_resource_limits resource=memory

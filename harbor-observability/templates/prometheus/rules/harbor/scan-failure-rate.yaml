@@ -1,0 +1,40 @@
+{{- if and (.Values.prometheus.rules.harbor.scanFailureRate) (.Values.prometheus.rules.harbor.scanFailureRate.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.scanFailureRate }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-scan-failure-rate
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.scanning
+      rules:
+        # Roadmap story 5.1, the secondary: scans that run and fail. The
+        # minimum-volume guard matters more here than anywhere else — a registry
+        # with no pushes overnight runs zero scan jobs, so the ratio is 0/0 and
+        # a single failed scan at 04:00 would otherwise read 100%.
+        - alert: HarborScanFailureRate
+          expr: |
+            (
+              sum(rate(harbor_jobservice_task_total{type="IMAGE_SCAN",status="fail"}[1h]))
+              /
+              sum(rate(harbor_jobservice_task_total{type="IMAGE_SCAN"}[1h]))
+            ) > {{ $r.threshold }}
+            and
+            sum(rate(harbor_jobservice_task_total{type="IMAGE_SCAN"}[1h])) > {{ .Values.prometheus.rules.minRatePerSecond }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: trivy
+          annotations:
+            summary: "Harbor vulnerability scans are failing ({{`{{ $value | humanizePercentage }}`}})"
+            description: "Scan jobs are running but failing. Artifacts pushed while this persists carry no vulnerability report, so the product claim is unverified for them. Check the Trivy adapter's logs and whether its vulnerability database can be reached or mirrored."
+{{- end }}

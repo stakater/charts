@@ -1,0 +1,35 @@
+{{- if and (.Values.grafana.dashboard) (.Values.grafana.dashboard.enabled) }}
+{{- /*
+The JSON is inlined from files/ with .Files.Get, which returns raw bytes —
+the template engine does NOT re-evaluate it, so Grafana's own {{ label }}
+legend variables are left unescaped there, as in every other chart in this repo.
+
+instanceSelector.matchLabels is an AND and a MAP: one extra key and this CR
+matches no Grafana, the dashboard is never imported, and nothing reports an
+error because no Grafana ever saw the CR. tests/validate.sh asserts that a
+per-cluster override REPLACES the default rather than merging with it.
+*/}}
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: harbor-dashboard
+  namespace: {{ .Values.grafana.namespace | default (include "harbor-observability.namespace" .) }}
+  labels:
+    grafana_dashboard: "true"
+    grafanaDashboard: grafana-operator
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+spec:
+  folder: {{ .Values.grafana.folder }}
+  allowCrossNamespaceImport: {{ .Values.grafana.allowCrossNamespaceImport }}
+  instanceSelector:
+    {{- if .Values.grafana.instanceSelector }}
+    {{- toYaml .Values.grafana.instanceSelector | nindent 4 }}
+    {{- else }}
+    matchLabels:
+      app: grafana
+    {{- end }}
+  datasources:
+    {{- toYaml .Values.grafana.datasources | nindent 4 }}
+  json: |-
+{{ .Files.Get "files/harbor_grafana_dashboard.json" | indent 4 }}
+{{- end }}

@@ -1,6 +1,6 @@
 # Harbor Observability Roadmap
 
-**Status:** 📝 Draft for review — revised against a live capture **and a two-model review**
+**Status:** 👍 **All stories approved** (owner, 2027-01-02) — built, see the status table
 **Harbor version targeted:** 2.16.0 (`harbor_version="v2.16.0-e69b1bfa"`)
 **Metric reality:** ✅ captured 2027-01-02 — `tests/fixtures/`, provenance in
 `tests/fixtures/README.md`
@@ -23,6 +23,10 @@ Read each story as: **need → measurement → target → alert → dashboard.**
 
 Approval is a **human gate.** No story is built before it is approved, and killing a weak
 Draft is this method working, not a failure.
+
+**All seventeen stories were approved by the owner on 2027-01-02**, together with the
+decision to ship the outside-in probe in this chart (open question O9, below). Story 5.2
+remains deferred because no metric for it exists — approval cannot conjure one.
 
 ### Metric tagging
 
@@ -865,7 +869,7 @@ Still open, for the approval gate:
 
 | ID | Question |
 |----|----------|
-| O9 | Story 6.1 — ship a `Probe` CR here (defaulted off), or declare outside-in coverage `harbor-config`'s and link it? Both reviews called this the chart's biggest gap. |
+| ~~O9~~ | **RESOLVED 2027-01-02 (owner): ship the `Probe` CR here**, defaulted off with the target as a required value. Built — `templates/prometheus/probes/harbor-probe.yaml` plus `HarborUnreachable` and `HarborCertExpiringSoon`. |
 | O10 | 30-day SLO windows exceed default UWM retention. Shorten the windows, add recording rules, or target Thanos? |
 | O11 | `harbor_statistics_*` is undocumented upstream. Safe to build panels on across Harbor upgrades, or a liability? |
 | O12 | Story 5.2 — cost option (c), an absence-of-success check on the Trivy DB mirror. Is there a mirror job to watch, or is this blocked on `harbor-config`? |
@@ -906,25 +910,44 @@ Still open, for the approval gate:
 
 ## Status summary
 
-| Story | Title | Status |
-|-------|-------|--------|
-| 0.1 | Will this chart see anything at all? | 📝 Draft — **build first** |
-| 1.1 | Is the registry serving pulls at all? | 📝 Draft (SLI moved to core `v2_*`) |
-| 1.2 | Are pulls fast enough to not break deploys? | 📝 Draft |
-| 1.3 | Is the token path healthy? | 📝 Draft (saturation alert dropped) |
-| 1.4 | Can the factory still push? | 📝 Draft — **new** |
-| 2.1 | Which part of Harbor is broken? | 📝 Draft (severity split by component) |
-| 2.2 | Is the thing that tells us about Harbor still alive? | 📝 Draft (+ exporter self-health) |
-| 2.3 | Is a Harbor pod crash-looping? | 📝 Draft — **rebuilt off KSM** |
-| 3.1 | Is the job queue draining? | 📝 Draft (reactive types only) |
-| 3.2 | Are jobs failing? | 📝 Draft (+ no-success rule) |
-| 4.1 | Is the object store holding up? | 📝 Draft (latency only) |
-| 4.2 | Is a project about to stop accepting pushes? | 📝 Draft |
-| 4.3 | How fast is the registry growing? | 📝 Draft — panels, not alerts |
-| 5.1 | Are images actually being scanned? | 📝 Draft (primary alert changed) |
-| 5.2 | Is the vulnerability database stale? | ❌ Deferred — no metric; option (c) to cost |
-| 5.3 | Has the security posture drifted? | 📝 Draft — **new** |
-| 6.1 | Can a client outside the cluster actually pull? | 📝 Draft — **new, O9** |
+All approved 2027-01-02. "Built" means the template, its unit test and its dashboard
+panels are in the chart and `./tests/validate.sh` is green.
+
+| Story | Title | Alerts shipped | Status |
+|-------|-------|----------------|--------|
+| 0.1 | Will this chart see anything at all? | — (README + NOTES.txt + defaults) | ✅ Built |
+| 1.1 | Is the registry serving pulls at all? | `HarborPullErrorRate`, `HarborRegistryErrorRate` | ✅ Built |
+| 1.2 | Are pulls fast enough to not break deploys? | `HarborRegistrySlowManifests` | ✅ Built |
+| 1.3 | Is the token path healthy? | `HarborCoreSlow` | ✅ Built |
+| 1.4 | Can the factory still push? | `HarborPushErrorRate` | ✅ Built |
+| 2.1 | Which part of Harbor is broken? | `HarborComponentDown`, `HarborComponentDegraded` | ✅ Built |
+| 2.2 | Is the thing that tells us about Harbor still alive? | `HarborMetricsAbsent`, `HarborScrapeTargetDown`, `HarborExporterErroring` | ✅ Built |
+| 2.3 | Is a Harbor pod crash-looping? | `HarborPodRestarting`; `HarborRegistryMemoryHigh` + `HarborDegradedRedundancy` (KSM, off) | ✅ Built |
+| 3.1 | Is the job queue draining? | `HarborJobQueueStalled` | ✅ Built |
+| 3.2 | Are jobs failing? | `HarborJobFailureRate`, `HarborJobNoSuccess` | ✅ Built |
+| 4.1 | Is the object store holding up? | `HarborStorageSlow` | ✅ Built |
+| 4.2 | Is a project about to stop accepting pushes? | `HarborProjectQuotaNearlyFull`, `HarborProjectQuotaExceeded` | ✅ Built |
+| 4.3 | How fast is the registry growing? | none, by design — panels only | ✅ Built |
+| 5.1 | Are images actually being scanned? | `HarborScansNotRunning`, `HarborScanFailureRate` | ✅ Built |
+| 5.2 | Is the vulnerability database stale? | **none possible** | ❌ Deferred — no metric exists |
+| 5.3 | Has the security posture drifted? | `HarborSelfRegistrationEnabled` | ✅ Built |
+| 6.1 | Can a client outside the cluster actually pull? | `HarborUnreachable`, `HarborCertExpiringSoon` (off until `probe.target` is set) | ✅ Built |
+
+**24 alerts, 27 dashboard panels in 8 rows, 10 validation layers, 16 mutation cases.**
+
+### Two bugs the gate caught during the build, worth recording
+
+1. **`grafana.instanceSelector` merged instead of replacing.** The default lived in
+   `values.yaml`, so a per-cluster override of `{dashboards: harbor}` rendered as
+   `{app: grafana, dashboards: harbor}` — which is an AND, matches **no** Grafana, and
+   imports nothing while reporting no error. The default now lives in the template and
+   `values.yaml` ships `{}`. Layer 9 exists for precisely this and found it.
+2. **`HarborRegistryMemoryHigh`'s join matched nothing.** cAdvisor's series carry
+   `{namespace, pod, container}`; kube-state-metrics' carry those **plus `resource`**, and
+   PromQL's default matching needs identical label sets. The obvious form silently matched
+   zero series. Fixed with an explicit `on(namespace, pod, container)`.
+
+Neither would have been visible by reading the templates.
 
 ---
 

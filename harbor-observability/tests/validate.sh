@@ -36,6 +36,13 @@ step()  { printf "\n\033[1m== %s ==\033[0m\n" "$*"; }
 ALL_FLAGS=(
   --set prometheus.monitors.serviceMonitor.enabled=true
   --set grafana.dashboard.enabled=true
+  # The outside-in probe (story 6.1) and its two alerts need a target.
+  --set prometheus.monitors.probe.enabled=true
+  --set prometheus.monitors.probe.target=https://registry.example.com/v2/
+  # The two kube-state-metrics alerts (story 2.3), off in the defaults because
+  # KSM is not on every cluster. They still must render, validate and be tested.
+  --set prometheus.rules.harbor.registryMemoryHigh.enabled=true
+  --set prometheus.rules.harbor.degradedRedundancy.enabled=true
 )
 
 run_promtool() {
@@ -202,8 +209,11 @@ python3 - "${RENDER_DIR}/rules.yaml" <<'PY'
 import re, sys, yaml
 rules = yaml.safe_load(open(sys.argv[1])) or {}
 fail = []
-# Gauges with counter-shaped names: rate()/increase() over them is meaningless.
-GAUGES = ("harbor_task_scheduled_total", "harbor_artifact_pulled")
+# Gauges that rate()/increase() must never be applied to. The first two carry
+# counter-shaped names and trap everyone; the third is a plain gauge whose
+# "how many artifacts appeared" reading needs delta().
+GAUGES = ("harbor_task_scheduled_total", "harbor_artifact_pulled",
+          "harbor_project_artifact_total")
 n = 0
 for g in rules.get("groups") or []:
     for r in g["rules"]:
@@ -223,13 +233,15 @@ for g in rules.get("groups") or []:
         if re.search(r'code=~"[^"]*4\.\.', expr):
             fail.append(f"{name}: selects 4xx in `{expr[:70]}` — 4xx is normal registry "
                         f"traffic (401 token challenge, 404 push existence checks)")
-        # A ratio needs a floor, or a quiet registry reads 50% off two requests.
-        if "/" in expr and "alert" in r and not re.search(r'>\s*[\d.]+\s*$', expr.strip()):
-            pass  # shape varies; the min-rate guard below is the real check
-        if "alert" in r and "/" in expr and "minRatePerSecond" not in expr and \
-           not re.search(r'and\s+sum\b.*rate\(', expr, re.S):
-            fail.append(f"{name}: ratio alert with no minimum-volume guard — add "
-                        f"`and sum(rate(...)) > <min>`")
+        # A ratio OF COUNTER RATES needs a floor, or a registry serving two
+        # requests at 03:00 with one 500 reads 50% and pages. A ratio of
+        # GAUGES (quota used over quota, memory over limit) needs no floor —
+        # demanding one there would be noise, so the check is scoped to rates.
+        if "alert" in r and "/" in expr and re.search(r'\b(rate|increase)\s*\(', expr) \
+           and not re.search(r'\band\s+.*\b(rate|increase)\s*\(', expr, re.S):
+            fail.append(f"{name}: ratio of counter rates with no minimum-volume guard — "
+                        f"add `and sum(rate(...)) > <min>`, or a quiet registry reads "
+                        f"100% off a single error")
         for gauge in GAUGES:
             if re.search(rf'(rate|increase)\s*\(\s*{gauge}', expr):
                 fail.append(f"{name}: rate()/increase() on {gauge}, which is a GAUGE despite "

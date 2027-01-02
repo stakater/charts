@@ -1,0 +1,44 @@
+{{- if and (.Values.prometheus.rules.harbor.pullErrorRate) (.Values.prometheus.rules.harbor.pullErrorRate.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.pullErrorRate }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-pull-error-rate
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.pull
+      rules:
+        # Roadmap story 1.1. Measured on the CORE's v2_* operations, not the
+        # registry's handlers: the core proxies the whole /v2/ API and answers
+        # 404s the registry never sees, so a registry-only SLI is one hop short.
+        #
+        # 5xx ONLY. Never 4..|5..: a 401 is the first leg of every authenticated
+        # pull, and normal push HEAD existence checks return 404 — in our capture
+        # those 404s alone are 16.6% of core traffic, so the upstream mixin's
+        # 4xx-inclusive rule fires on a healthy registry.
+        - alert: HarborPullErrorRate
+          expr: |
+            (
+              sum(rate(harbor_core_http_request_total{operation=~"v2_.*",code=~"5.."}[5m]))
+              /
+              sum(rate(harbor_core_http_request_total{operation=~"v2_.*"}[5m]))
+            ) > {{ $r.threshold }}
+            and
+            sum(rate(harbor_core_http_request_total{operation=~"v2_.*"}[5m])) > {{ .Values.prometheus.rules.minRatePerSecond }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: core
+          annotations:
+            summary: "Harbor is failing image pulls ({{`{{ $value | humanizePercentage }}`}} of /v2/ requests are 5xx)"
+            description: "More than {{ $r.threshold }} of Harbor's OCI distribution API requests are returning 5xx. Customers pulling Stakater images are seeing ImagePullBackOff. Check HarborComponentDown for which part is at fault, then HarborRegistryErrorRate to see whether the registry or the core is the failing hop."
+{{- end }}

@@ -1,0 +1,38 @@
+{{- if and (.Values.prometheus.rules.harbor.selfRegistrationEnabled) (.Values.prometheus.rules.harbor.selfRegistrationEnabled.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.selfRegistrationEnabled }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-self-registration
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.posture
+      rules:
+        # Roadmap story 5.3. One rule, one captured metric, real consequence: a
+        # registry customers pull signed product images from should not accept
+        # anonymous sign-ups, and the change is a single admin toggle that
+        # leaves no trace anyone watches.
+        #
+        # self_registration="true" is the one label value here that a HEALTHY
+        # capture can never contain, by definition — the capture shows "false",
+        # which is the state we want. It is cited in
+        # tests/label-values.documented.txt rather than captured.
+        - alert: HarborSelfRegistrationEnabled
+          expr: harbor_system_info{self_registration="true"} == 1
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: core
+          annotations:
+            summary: "Harbor is accepting anonymous self-registration"
+            description: "Someone has enabled self-registration on a product registry. Anyone who can reach the portal can now create an account. Turn it off in Administration > Configuration > Authentication unless this was deliberate."
+{{- end }}

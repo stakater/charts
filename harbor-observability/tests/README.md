@@ -6,7 +6,7 @@ unit test written beside it** — while matching no production series, forever, 
 anywhere reporting a fault. Every selector in this chart is pinned to one Harbor release, so
 the tests have to fail loudly when that pinning goes stale.
 
-Jira: SA-11153, under epic SA-11147.
+Jira: the internal backlog, in the internal backlog.
 
 ## Run them
 
@@ -81,12 +81,12 @@ Allowed only because the citation is to Harbor's source at the exact tag:
   capture; the `code` label itself is captured.
 
 **A citation makes the selector correct. Only a real failure proves the rule.** Witnessing
-these is the e2e's job (SA-11153, still to build): kube-prometheus plus a real Harbor, with
+these is the e2e's job (the internal backlog, still to build): kube-prometheus plus a real Harbor, with
 core and registry scaled to zero, Trivy down and the Route broken, asserting each alert fires
 and resolves. Synthetic `promtool` series would turn all of it green regardless — which is
 the whole reason the e2e is not optional.
 
-## Still to build (SA-11153)
+## Still to build (tracked separately)
 
 - `tests/unit/rules.test.yaml` entries, one per approved story, **written before the rule**.
 - `tests/e2e/` — see above.
