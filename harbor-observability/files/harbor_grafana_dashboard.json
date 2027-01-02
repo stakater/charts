@@ -108,7 +108,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1 - (sum(rate(harbor_core_http_request_total{namespace=~\"$namespace\",operation=~\"v2_.*\",code=~\"5..\"}[5m])) / sum(rate(harbor_core_http_request_total{namespace=~\"$namespace\",operation=~\"v2_.*\"}[5m])))",
+          "expr": "1 - ((sum(rate(harbor_core_http_request_total{namespace=~\"$namespace\",operation=~\"v2_.*\",code=~\"5..\"}[5m])) or vector(0)) / sum(rate(harbor_core_http_request_total{namespace=~\"$namespace\",operation=~\"v2_.*\"}[5m])))",
           "legendFormat": "non-5xx share",
           "refId": "A"
         }
@@ -133,11 +133,18 @@
                 "value": 0.999
               }
             ]
-          }
+          },
+          "noValue": "No data"
         },
         "overrides": []
       },
-      "options": {},
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
       "description": "Measured on the CORE's v2_* operations, not the registry's handlers: the core proxies the whole /v2/ API and answers 404s the registry never sees, so a registry-only SLI is one hop short."
     },
     {
@@ -167,12 +174,39 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "noValue": "probe not enabled",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
-      "options": {},
-      "description": "Story 6.1. Empty unless prometheus.monitors.probe is enabled. This is the only panel that can show a broken Route or an expired certificate \u2014 every other panel here is measured inside the cluster and would look healthy."
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "description": "Story 6.1. Empty unless prometheus.monitors.probe is enabled. This is the only panel that can show a broken Route or an expired certificate \u2014 every other panel here is measured inside the cluster and would look healthy. If this reads \"probe not enabled\", outside-in coverage is OFF and a broken Route or expired certificate would break every customer pull while every other panel here stays green. Set prometheus.monitors.probe.target and enable it."
     },
     {
       "id": 4,
@@ -610,7 +644,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(registry_storage_cache_total{namespace=~\"$namespace\",type=\"Hit\"}[10m])) / sum(rate(registry_storage_cache_total{namespace=~\"$namespace\",type=\"Request\"}[10m]))",
+          "expr": "(sum(rate(registry_storage_cache_total{namespace=~\"$namespace\",type=\"Hit\"}[10m])) or vector(0)) / sum(rate(registry_storage_cache_total{namespace=~\"$namespace\",type=\"Request\"}[10m]))",
           "legendFormat": "hit ratio",
           "refId": "A"
         }

@@ -901,3 +901,42 @@ tests:
       - eval_time: 40m
         alertname: HarborUnreachable
         exp_alerts: []
+
+  # ===================== the e2e's finding ==================================
+  # Scaling the core to zero on a live cluster produced NO critical alert:
+  # harbor_up lost all eight component series (the exporter polls Harbor's
+  # health API through the core), so HarborComponentDown had nothing to match,
+  # and HarborPullErrorRate's metrics vanished with the core too. This asserts
+  # the alert that closes that gap, and asserts the silence of the other two in
+  # the same state — because the silence is the whole point.
+  - interval: 1m
+    name: "HarborPartUnreachable fires when a pull-path part has no target at all"
+    input_series:
+      # The registry is fine; the core's target is simply absent, as it is when
+      # the Deployment is at zero and the Service has no endpoints.
+      - series: 'up{namespace="default",job="harbor-registry"}'
+        values: '1+0x30'
+      # No harbor_up at all: the exporter cannot reach the core either.
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HarborPartUnreachable
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HarborPartUnreachable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rulesgroup: harbor
+              harbor_component: core
+              namespace: default
+              job: harbor-core
+            exp_annotations:
+              summary: "Harbor's core has no reachable instance — customers cannot pull"
+              description: "Every scrape target for Harbor's core is gone or unreachable, which means the Deployment is at zero, every pod is failing, or the Service has no endpoints. Expect HarborComponentDown and HarborPullErrorRate to be SILENT in this state: both are built on metrics the core itself serves, and Harbor's exporter reports component health by polling the core, so a core outage takes every harbor_up series with it. This alert and HarborMetricsAbsent are the only ones that survive it."
+      # Proof of the gap: neither of these can see a core outage.
+      - eval_time: 12m
+        alertname: HarborComponentDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HarborPullErrorRate
+        exp_alerts: []

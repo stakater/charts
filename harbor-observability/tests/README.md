@@ -15,6 +15,9 @@ Tracked in the internal backlog.
 ./tests/check_metrics_selftest.sh   # proves the metric gate rejects wrong label values
 ./tests/validate_selftest.sh  # proves the WHOLE gate rejects 16 plausible mistakes (~2 min)
 ./tests/generate-allowlist.sh # regenerate the derived allowlists from the fixtures
+
+# and the one that needs a cluster — see e2e/README.md
+SKIP_STACK=1 HARBOR_NS=harbor HARBOR_RELEASE=ct-harbor ./tests/e2e/run.sh
 ```
 
 `promtool` and `kubeconform` run from a local binary if present, else via Docker. No cluster
@@ -93,14 +96,36 @@ Allowed only because the citation is to Harbor's source at the exact tag:
   capture; the `code` label itself is captured.
 
 **A citation makes the selector correct. Only a real failure proves the rule.** Witnessing
-these is the e2e's job (the internal backlog, still to build): kube-prometheus plus a real Harbor, with
-core and registry scaled to zero, Trivy down and the Route broken, asserting each alert fires
-and resolves. Synthetic `promtool` series would turn all of it green regardless — which is
-the whole reason the e2e is not optional.
+these is still NOT done even by the e2e, which does not produce a real 5xx or a real failed
+job: that needs a second Harbor to replicate to, or a fault injector in front of the
+registry. What the e2e does cover is
+core and registry scaled to zero and Trivy down, asserting the right alerts fire at the
+right severity and resolve. Synthetic `promtool` series turn green regardless — which is the
+whole reason the e2e is not optional.
+
+## The e2e — and why the offline layers are not enough
+
+`tests/e2e/run.sh` installs this chart against a **real Harbor** with a **real Prometheus**,
+asserts every target is up and every selector matches live series, then breaks things and
+watches alerts fire and resolve. See [`e2e/README.md`](e2e/README.md).
+
+**It earned its place immediately.** Four defects passed every layer above and were found
+only by running it:
+
+- **A total core outage raised no critical alert.** Harbor's exporter polls component health
+  *through the core*, so scaling the core to zero removed all eight `harbor_up` series —
+  `HarborComponentDown` had nothing to match. `HarborPartUnreachable` exists because of this.
+- **Two alerts were silent on their own worst case**: `sum(increase(...)) == 0` over an
+  absent series is an empty vector, not 0 — and the unit test beside each rule injected the
+  very series whose absence was the bug.
+- **The headline SLI panel read "No data"** on a healthy registry with live traffic.
+- **A green "No data"** on the probe stat, inviting a reader to take silence for health.
+
+The offline gate proves a selector refers to something that **exists in a file**. Only the
+e2e proves it **matches a series when the alert needs it**. Neither replaces the other.
 
 ## Still to build (tracked separately)
 
 - `tests/unit/rules.test.yaml` entries, one per approved story, **written before the rule**.
-- `tests/e2e/` — see above.
 - `tests/DEPLOY-VALIDATION.md` and a dated report in `tests/reports/`, read-only against a
   real cluster, before any release.

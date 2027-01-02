@@ -1,0 +1,36 @@
+# Minimal kube-prometheus-stack for the harbor-observability e2e on kind.
+# Watches ALL namespaces for ServiceMonitor/PrometheusRule/Probe, with no label
+# selector, so the chart's objects are picked up as shipped.
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2h
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+grafana:
+  adminPassword: admin
+  # e2e only: let the headless browser capture dashboards without a login.
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+  defaultDashboardsEnabled: false
+  service:
+    type: ClusterIP
+alertmanager:
+  enabled: true
+# Keep the footprint small on one kind node.
+kubeStateMetrics:
+  enabled: true
+nodeExporter:
+  enabled: false
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 100Mi }
+defaultRules:
+  create: false

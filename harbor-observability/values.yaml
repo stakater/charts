@@ -205,6 +205,23 @@ prometheus:
       # 0 when ANY component is unwell, including one a customer disabled on
       # purpose (trivy.enabled: false). Dashboard only.
 
+      # Story 2.1 — THE alert that survives a total outage of a pull-path part.
+      # Found by the e2e: scaling the core to zero produced no critical alert at
+      # all, because Harbor's exporter reports component health by polling the
+      # core, so harbor_up lost ALL EIGHT series and HarborComponentDown had
+      # nothing to match. Built on the scrape target instead, so it depends on
+      # neither the exporter nor kube-state-metrics.
+      partUnreachable:
+        enabled: true
+        # The parts whose total loss means customers cannot pull. These are
+        # scrape-job suffixes, so they must be parts this chart (or the Harbor
+        # chart) actually scrapes — see prometheus.monitors.serviceMonitor.parts.
+        parts:
+          - core
+          - registry
+        for: 5m
+        severity: critical
+
       # Story 2.2 — the deadman. Every other alert is built on series that
       # VANISH when the exporter or a scrape breaks, and empty graphs look
       # exactly like a quiet night. The chart runs two of everything else and

@@ -93,6 +93,26 @@ Four choices in the hardened chart shape what we must watch:
 
 ---
 
+## What running it changed
+
+The sections below were written from a metric capture and then revised by two model reviews.
+Then the chart was **installed against a live Harbor with a real Prometheus** — and four more
+defects surfaced that every offline layer had passed:
+
+1. **A total core outage raised no critical alert.** Story 2.1a above exists because of it.
+2. **`HarborJobNoSuccess` and `HarborScansNotRunning` were silent on their own worst case.**
+   `sum(increase(...)) == 0` over an **absent** series is an empty vector, not 0 — so a
+   replication that had never succeeded, and scanning that had never been switched on, were
+   both invisible. Fixed with `or vector(0)`; the unit test beside each rule had been
+   injecting the very series whose absence was the bug.
+3. **The headline "Pull success rate" panel read "No data"** on a healthy registry with live
+   traffic, for the same empty-vector reason in the numerator.
+4. **The probe stat rendered a green "No data"** when the probe was merely off, inviting a
+   reader to take silence for health — the exact confusion story 2.2 exists to prevent.
+
+The offline gate proves a selector refers to something that **exists in a file**. Only the
+e2e proves it **matches a series when the alert needs it**. See `tests/e2e/README.md`.
+
 ## What the capture and the review changed
 
 The first draft was written from Harbor's published metrics reference. A live capture, then
@@ -433,6 +453,35 @@ The customer-facing area. Both SLA candidates live here.
 - **Caveat for the rule's comment:** `harbor_up` is the **exporter's** view, cached for
   `exporter.cacheDuration` seconds (23 by default). It lags by up to that long and
   **disappears — rather than going to 0 — when the exporter dies.** Hence 2.2.
+
+## Story 2.1a — Is a pull-path part simply *gone*?
+
+> **As an SRE, I want a critical alert when every instance of the core or the registry has
+> disappeared, because the signal I would reach for first — `harbor_up` — is served by an
+> exporter that polls Harbor's health API *through the core*, so a total core outage takes
+> every `harbor_up` series with it and story 2.1 has nothing to match.**
+
+- **Metric(s):** `up` per Harbor scrape target [cited]
+- **Source:** Prometheus itself — deliberately not the exporter, and not kube-state-metrics
+- **SLI:** presence and health of the scrape target for each pull-path part
+- **SLO:** n/a — an outage detector
+- **SLA:** ❌ no
+- **Alert:** `HarborPartUnreachable` — `absent(up{job="<release>-<part>"}) or up == 0` for 5m
+  → **critical**, for `core` and `registry`
+- **Dashboard:** covered by the component row
+- **This story did not exist until the e2e was run, and that is the point of the e2e.**
+  Scaling the core to zero on a real cluster with a real Prometheus produced **no critical
+  alert at all**:
+  - `harbor_up` lost **all eight** component series, not just core's — so
+    `HarborComponentDown` could not fire;
+  - `HarborPullErrorRate` reads `harbor_core_http_request_total`, which went with the core;
+  - what remained was `HarborMetricsAbsent`, at **warning**.
+
+  The single worst thing that can happen to this registry raised a warning. Every selector
+  involved was correct; the metrics simply stop existing in that state, which no fixture and
+  no synthetic series can show you. `tests/e2e/run.sh` now asserts both that this alert fires
+  **and** that `HarborComponentDown` stays silent, so if the exporter's behaviour ever changes
+  the test says so rather than quietly overlapping.
 
 ## Story 2.2 — Is the thing that tells us about Harbor still alive?
 
@@ -922,6 +971,7 @@ panels are in the chart and `./tests/validate.sh` is green.
 | 1.3 | Is the token path healthy? | `HarborCoreSlow` | ✅ Built |
 | 1.4 | Can the factory still push? | `HarborPushErrorRate` | ✅ Built |
 | 2.1 | Which part of Harbor is broken? | `HarborComponentDown`, `HarborComponentDegraded` | ✅ Built |
+| 2.1a | Is a pull-path part simply *gone*? | `HarborPartUnreachable` | ✅ Built — **found by the e2e** |
 | 2.2 | Is the thing that tells us about Harbor still alive? | `HarborMetricsAbsent`, `HarborScrapeTargetDown`, `HarborExporterErroring` | ✅ Built |
 | 2.3 | Is a Harbor pod crash-looping? | `HarborPodRestarting`; `HarborRegistryMemoryHigh` + `HarborDegradedRedundancy` (KSM, off) | ✅ Built |
 | 3.1 | Is the job queue draining? | `HarborJobQueueStalled` | ✅ Built |
@@ -934,7 +984,8 @@ panels are in the chart and `./tests/validate.sh` is green.
 | 5.3 | Has the security posture drifted? | `HarborSelfRegistrationEnabled` | ✅ Built |
 | 6.1 | Can a client outside the cluster actually pull? | `HarborUnreachable`, `HarborCertExpiringSoon` (off until `probe.target` is set) | ✅ Built |
 
-**24 alerts, 27 dashboard panels in 8 rows, 10 validation layers, 16 mutation cases.**
+**26 alerts, 27 dashboard panels in 8 rows, 10 offline validation layers, 23 mutation
+cases, and a 10-check e2e against a live Harbor.**
 
 ### Two bugs the gate caught during the build, worth recording
 

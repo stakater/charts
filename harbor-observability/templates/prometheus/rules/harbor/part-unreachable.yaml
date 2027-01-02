@@ -1,0 +1,53 @@
+{{- if and (.Values.prometheus.rules.harbor.partUnreachable) (.Values.prometheus.rules.harbor.partUnreachable.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.partUnreachable }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-part-unreachable
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.health
+      rules:
+        {{- /*
+        Found by the e2e, and it is the gap that justified building one.
+        Scaling the core to zero on a live cluster produced NO critical alert:
+
+          - `harbor_up` lost ALL EIGHT component series, not just core's. The
+            exporter reports component health by polling Harbor's health API
+            THROUGH the core, so when the core is gone the exporter returns
+            nothing at all and `harbor_up{component="core"} == 0` has nothing
+            to match. HarborComponentDown cannot fire for a core outage.
+          - HarborPullErrorRate reads harbor_core_http_request_total, which
+            vanishes with the core too.
+          - What was left was HarborMetricsAbsent at *warning*.
+
+        So the single worst thing that can happen to this registry raised a
+        warning. These alerts close that: a scrape target for a pull-path part
+        either disappears from service discovery (no endpoints) or goes to 0,
+        and both are covered. Independent of the exporter AND of
+        kube-state-metrics, which is why this is the one that can be trusted.
+        */}}
+        {{- range $part := $r.parts }}
+        - alert: HarborPartUnreachable
+          expr: |
+            absent(up{namespace="{{ $ns }}",job="{{ $.Values.harbor.release }}-{{ $part }}"})
+            or
+            up{namespace="{{ $ns }}",job="{{ $.Values.harbor.release }}-{{ $part }}"} == 0
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: {{ $part }}
+          annotations:
+            summary: "Harbor's {{ $part }} has no reachable instance — customers cannot pull"
+            description: "Every scrape target for Harbor's {{ $part }} is gone or unreachable, which means the Deployment is at zero, every pod is failing, or the Service has no endpoints. Expect HarborComponentDown and HarborPullErrorRate to be SILENT in this state: both are built on metrics the {{ $part }} itself serves, and Harbor's exporter reports component health by polling the core, so a core outage takes every harbor_up series with it. This alert and HarborMetricsAbsent are the only ones that survive it."
+        {{- end }}
+{{- end }}
