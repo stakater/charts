@@ -1,0 +1,34 @@
+{{- if and (.Values.prometheus.monitors.serviceMonitor) (.Values.prometheus.monitors.serviceMonitor.enabled) }}
+{{- $sm := .Values.prometheus.monitors.serviceMonitor }}
+{{- /*
+One ServiceMonitor per Harbor part. Each part serves plain /metrics on its own
+port named `metrics` (8001) — NOT the ?comp=<part> form Harbor's documentation
+describes, which is not what this chart's Harbor produces and which would scrape
+nothing. Verified against tests/fixtures/ (roadmap story 0.1, capture note 11).
+
+⚠️ Turn on EXACTLY ONE of these and the Harbor chart's own ServiceMonitors.
+Both on doubles every rate in every rule and panel, silently.
+*/}}
+{{- range $part := $sm.parts }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "harbor-observability.fullname" $ }}-{{ $part }}
+  namespace: {{ include "harbor-observability.namespace" $ }}
+  labels:
+    {{- include "harbor-observability.labels" $ | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "harbor-observability.harborPartSelector" (list $ $part) | nindent 6 }}
+  namespaceSelector:
+    matchNames:
+      - {{ include "harbor-observability.namespace" $ }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ $sm.interval }}
+      scrapeTimeout: {{ $sm.scrapeTimeout }}
+---
+{{- end }}
+{{- end }}

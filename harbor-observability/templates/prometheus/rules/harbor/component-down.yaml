@@ -1,0 +1,53 @@
+{{- if and (.Values.prometheus.rules.harbor.componentDown) (.Values.prometheus.rules.harbor.componentDown.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.componentDown }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-component-down
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.health
+      rules:
+        # Roadmap story 2.1. TWO alerts in one file, against the repo's usual
+        # one-alert-per-file convention, because they are one signal split by
+        # blast radius and must be read and tuned together.
+        #
+        # The upstream mixin's HarborComponentStatus is flat `critical` for all
+        # eight components. That is wrong, and our own capture is the
+        # counter-example: the only harbor_up == 0 we have ever witnessed is
+        # component="trivy", on an instance serving pulls fine with 17
+        # successful scans behind it. A flat critical pages at 3am for a
+        # scanner restart.
+        #
+        # harbor_up is the EXPORTER's view, cached for exporter.cacheDuration
+        # (23s by default), so it lags reality — and it DISAPPEARS rather than
+        # going to 0 when the exporter dies. HarborMetricsAbsent covers that.
+        - alert: HarborComponentDown
+          expr: harbor_up{component=~"{{ $r.criticalComponents }}"} == 0
+          for: {{ $r.criticalFor }}
+          labels:
+            severity: {{ $r.criticalSeverity }}
+            rulesgroup: harbor
+            harbor_component: "{{`{{ $labels.component }}`}}"
+          annotations:
+            summary: "Harbor's {{`{{ $labels.component }}`}} is down — customers cannot pull"
+            description: "Harbor reports {{`{{ $labels.component }}`}} as unhealthy. This component is in the pull path, so image pulls are failing or about to. Note that `database` and `redis` are the EXTERNAL PostgreSQL cluster and cache this Harbor is configured against, not workloads of the Harbor chart itself."
+        - alert: HarborComponentDegraded
+          expr: harbor_up{component=~"{{ $r.warningComponents }}"} == 0
+          for: {{ $r.warningFor }}
+          labels:
+            severity: {{ $r.warningSeverity }}
+            rulesgroup: harbor
+            harbor_component: "{{`{{ $labels.component }}`}}"
+          annotations:
+            summary: "Harbor's {{`{{ $labels.component }}`}} is down (pulls unaffected)"
+            description: "Harbor reports {{`{{ $labels.component }}`}} as unhealthy. Pulls and pushes still work: the portal is the web UI, the job service runs background work, and trivy only scans. Fix it in office hours. If trivy is down, vulnerability scanning has stopped — see HarborScansNotRunning."
+{{- end }}

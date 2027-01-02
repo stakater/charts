@@ -1,0 +1,44 @@
+# harbor-observability against the live Harbor on kind (release ct-harbor).
+harbor:
+  name: harbor
+  release: ct-harbor
+
+# Harbor's own chart has its ServiceMonitors OFF here, so ours are the single
+# mechanism — exactly the "exactly one of the two" rule from story 0.1.
+prometheus:
+  monitors:
+    serviceMonitor:
+      enabled: true
+      interval: 15s
+  rules:
+    # Lower than the shipped default so the e2e can drive ratio alerts with a
+    # realistic amount of traffic rather than 1200 requests an hour. This is
+    # the floor the review flagged as one-size-fits-five.
+    minRatePerSecond: 0.001
+    harbor:
+      # Exercise the KSM-dependent ones too: kube-state-metrics is installed.
+      registryMemoryHigh:
+        enabled: true
+      degradedRedundancy:
+        enabled: true
+      # Declare a job type so the rule renders and can be driven.
+      # Shortened so the e2e's scenarios are drivable inside a test run. The
+      # SHIPPED defaults are 5m/15m — these are not a recommendation.
+      componentDown:
+        criticalFor: 1m
+        warningFor: 2m
+      partUnreachable:
+        for: 2m
+
+      jobNoSuccess:
+        enabled: true
+        types: "IMAGE_SCAN"
+        window: 10m
+        for: 2m
+
+grafana:
+  # kube-prometheus-stack's Grafana has no grafana-operator, so the
+  # GrafanaDashboard CR has nothing to reconcile it. The dashboard JSON is
+  # loaded directly in the e2e instead; the CR is still rendered and validated.
+  dashboard:
+    enabled: true

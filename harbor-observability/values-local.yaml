@@ -1,0 +1,4 @@
+# Tilt-only / local-development overlay. Intentionally minimal: the chart's
+# defaults already render everything except the two kube-state-metrics alerts
+# and the outside-in probe, which need a cluster that has KSM and a blackbox
+# exporter. See README.md.

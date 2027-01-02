@@ -1,0 +1,35 @@
+{{- if and (.Values.prometheus.rules.harbor.scrapeTargetDown) (.Values.prometheus.rules.harbor.scrapeTargetDown.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.scrapeTargetDown }}
+{{- $ns := include "harbor-observability.namespace" . }}
+{{- $jobs := printf "%s-(core|jobservice|registry|exporter)" .Values.harbor.release }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-scrape-target-down
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.deadman
+      rules:
+        # Roadmap story 2.2. `up == 0` and absent() catch DIFFERENT failures and
+        # both are needed: when every pod of a part is gone the target leaves
+        # service discovery and `up` goes ABSENT, not 0 — so a rule written only
+        # on `up == 0` misses the total outage it was written for.
+        # HarborMetricsAbsent is the absent() half.
+        - alert: HarborScrapeTargetDown
+          expr: up{namespace="{{ $ns }}",job=~"{{ $jobs }}"} == 0
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: "{{`{{ $labels.job }}`}}"
+          annotations:
+            summary: "Prometheus cannot scrape Harbor's {{`{{ $labels.job }}`}}"
+            description: "The target exists but the scrape fails. Usually the NetworkPolicy on port 8001: the hardened Harbor chart defaults to networkPolicy.enabled=true with metricsFrom=[], which admits nobody."
+{{- end }}

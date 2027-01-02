@@ -1,0 +1,51 @@
+{{- if and (.Values.prometheus.rules.harbor.registryMemoryHigh) (.Values.prometheus.rules.harbor.registryMemoryHigh.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.registryMemoryHigh }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-registry-memory-high
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.workload
+      rules:
+        # Roadmap story 2.3. OFF BY DEFAULT: the denominator comes from
+        # kube-state-metrics, which is not installed on every cluster, and a
+        # chart that fails closed without KSM is worse than an alert nobody
+        # turned on. The numerator (cAdvisor) is on every OpenShift cluster.
+        #
+        # Why memory specifically: registry.resources.limits.memory is 2Gi with
+        # no CPU limit, and disableRedirect sends every pulled byte through that
+        # pod. An OOMKill of the registry IS a pull outage.
+        #
+        # No minimum-volume guard: this is a ratio of GAUGES, not of counter
+        # rates, so there is no quiet-period arithmetic to protect against.
+        #
+        # The join needs an explicit `on`: cAdvisor's series carry
+        # {namespace, pod, container} while KSM's carry those PLUS `resource`,
+        # and PromQL's default matching requires identical label sets — so the
+        # obvious form matches nothing at all. Per-pod rather than aggregated,
+        # so one hot replica is not hidden by a healthy one.
+        - alert: HarborRegistryMemoryHigh
+          expr: |
+            (
+              container_memory_working_set_bytes{namespace="{{ $ns }}",container="registry"}
+              / on(namespace, pod, container)
+              kube_pod_container_resource_limits{namespace="{{ $ns }}",container="registry",resource="memory"}
+            ) > {{ $r.threshold }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: registry
+          annotations:
+            summary: "Harbor's registry is at {{`{{ $value | humanizePercentage }}`}} of its memory limit"
+            description: "The registry pod is approaching its memory limit. Because this Harbor runs with disableRedirect, every pulled byte is proxied through this pod, so an OOMKill here is a customer-visible pull outage. Raise registry.resources.limits.memory or add replicas."
+{{- end }}

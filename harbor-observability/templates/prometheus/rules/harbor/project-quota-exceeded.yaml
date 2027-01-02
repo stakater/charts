@@ -1,0 +1,36 @@
+{{- if and (.Values.prometheus.rules.harbor.projectQuotaExceeded) (.Values.prometheus.rules.harbor.projectQuotaExceeded.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.projectQuotaExceeded }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-project-quota-exceeded
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.quota
+      rules:
+        # Roadmap story 4.2. THIS is the rule where the -1 exclusion is
+        # load-bearing: without it every unlimited project reads as infinitely
+        # over quota (268000000 >= -1 is true) and the alert fires for all of
+        # them, forever. Captured proof of both shapes is in tests/fixtures/:
+        # library at -1 with 268 MB used, quotatest at 1 GiB with 0.
+        - alert: HarborProjectQuotaExceeded
+          expr: |
+            harbor_project_quota_usage_byte >= harbor_project_quota_byte
+            unless on(namespace, project_name) harbor_project_quota_byte == -1
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: core
+          annotations:
+            summary: "Harbor project {{`{{ $labels.project_name }}`}} is over its storage quota"
+            description: "Pushes to this project are being rejected. The developer seeing the failure has no Harbor admin access and no way to know a quota caused it, so act on this rather than waiting for a report."
+{{- end }}

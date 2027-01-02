@@ -1,0 +1,11 @@
+apiVersion: v2
+name: harbor-observability
+description: A Helm chart for Harbor observability (GrafanaDashboard + PrometheusRule + optional ServiceMonitor), integrated with OpenShift user-workload monitoring.
+type: application
+# Overwritten by the pipeline on merge (see the repo README); kept roughly in step.
+version: 0.0.1
+# The Harbor release this chart's metric names, labels and LABEL VALUES were
+# captured against (tests/fixtures/README.md). tests/validate.sh fails if this
+# and the captured harbor_version disagree: a Harbor bump must force a
+# recapture, because every selector in this chart is version-pinned.
+appVersion: "2.16.0"

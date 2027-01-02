@@ -1,0 +1,51 @@
+{{- if and (.Values.prometheus.rules.harbor.storageSlow) (.Values.prometheus.rules.harbor.storageSlow.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.storageSlow }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-storage-slow
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.storage
+      rules:
+        # Roadmap story 4.1. This Harbor runs with disableRedirect: true, so
+        # every pulled byte flows THROUGH the registry from the object store.
+        # Registry-to-S3 latency is therefore directly the pull latency in story
+        # 1.2, and the most likely root cause behind it — which is what earns
+        # this an alert rather than just a panel. A customer who turns redirect
+        # back on should turn this off.
+        #
+        # LATENCY ONLY. registry_storage_action_seconds carries only `action` and
+        # `driver` — there is NO error or status label, so storage FAILURES are
+        # not measurable here; they surface as registry 5xx in story 1.1.
+        #
+        # The action values are CAPITALISED (Delete, GetContent, List, Move,
+        # PutContent, Stat) and the driver reads `s3aws` against ODF, SeaweedFS
+        # and AWS alike. Not grouped by driver in the selector so a filesystem
+        # backend still matches.
+        #
+        # Ceiling caveat: the histogram tops out at le="10" then +Inf, so p99
+        # can never report worse than 10s however bad the object store gets.
+        # This alert saturates rather than escalating.
+        - alert: HarborStorageSlow
+          expr: |
+            histogram_quantile(0.99,
+              sum by (le, driver) (rate(registry_storage_action_seconds_bucket{action="{{ $r.action }}"}[10m]))
+            ) > {{ $r.thresholdSeconds }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: registry
+          annotations:
+            summary: "Harbor's object store is slow ({{`{{ $labels.driver }}`}} {{ $r.action }} p99 {{`{{ $value | humanizeDuration }}`}})"
+            description: "The registry's calls to object storage are slow. Because this Harbor proxies every blob, this is pull latency customers feel directly — expect HarborRegistrySlowManifests and possibly HarborRegistryErrorRate to follow. Check ODF."
+{{- end }}

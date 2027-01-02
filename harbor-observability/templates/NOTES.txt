@@ -1,0 +1,40 @@
+harbor-observability {{ .Chart.Version }} installed (Harbor {{ .Chart.AppVersion }}).
+
+BEFORE THIS CHART CAN FIRE A SINGLE ALERT, three things must all be true.
+At the stock defaults of both charts, only the first is. (docs/roadmap.md, story 0.1)
+
+  1. Harbor serves its metrics ports.
+     Hardened Harbor chart: metrics.enabled=true   <- already the default.
+
+  2. EXACTLY ONE set of ServiceMonitors exists.
+{{- if .Values.prometheus.monitors.serviceMonitor.enabled }}
+     This chart's monitors are ON ({{ len .Values.prometheus.monitors.serviceMonitor.parts }} parts).
+     => Make sure the Harbor chart's own metrics.serviceMonitor.enabled is FALSE.
+        Both on doubles every rate in every rule and panel, with no error anywhere.
+{{- else }}
+     This chart's monitors are OFF.
+     => Set the Harbor chart's metrics.serviceMonitor.enabled=true, or nothing is
+        scraped and the only alert that can fire is HarborMetricsAbsent.
+{{- end }}
+
+  3. NetworkPolicy admits Prometheus to port 8001.
+     The hardened Harbor chart defaults to networkPolicy.enabled=true with
+     networkPolicy.metricsFrom=[] -- which admits NOBODY. Set metricsFrom to your
+     monitoring namespace, e.g.:
+
+       networkPolicy:
+         metricsFrom:
+           - namespaceSelector:
+               matchLabels:
+                 kubernetes.io/metadata.name: openshift-user-workload-monitoring
+
+Outside-in probing (story 6.1) is
+{{- if .Values.prometheus.monitors.probe.enabled }} ON, target {{ .Values.prometheus.monitors.probe.target }}.
+{{- else }} OFF. Everything else here is measured inside the cluster and behind the
+Route, so a broken Route or an expired certificate breaks every customer pull and
+fires nothing. Set prometheus.monitors.probe.target and enable it.
+{{- end }}
+
+What this chart CANNOT tell you (no Harbor metric exists): whether Harbor is in
+read-only mode, authentication failures, per-client or per-repository attribution,
+object-store capacity, or database connection-pool exhaustion. See the README.

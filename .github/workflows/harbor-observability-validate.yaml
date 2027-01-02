@@ -1,0 +1,99 @@
+name: harbor-observability validate
+permissions:
+  contents: read
+
+# Runs harbor-observability's own gate on every change to it. Without this the
+# chart is only linted by the repo-wide pipeline, and every guard the chart
+# ships — the metric-reality gate, the label-value checks, the alert-hygiene
+# rules, the mutation test — runs only if a human remembers to.
+#
+# Path-filtered so it does not interfere with the chart-publish pipeline.
+on:
+  pull_request:
+    paths:
+      - "harbor-observability/**"
+      - ".github/workflows/harbor-observability-validate.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "harbor-observability/**"
+  workflow_dispatch:
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # The offline gate. No cluster, no network beyond pulling the promtool and
+  # kubeconform images. ~2 minutes.
+  #
+  #   helm lint/template · staleness guards (allowlists match the fixtures, and
+  #   the captured harbor_version matches Chart.yaml's appVersion) · promtool
+  #   check+test · metric reality INCLUDING label values · alert hygiene ·
+  #   dashboard JSON, panel/annotation/variable PromQL, datasource binding ·
+  #   instanceSelector replaceability · kubeconform -strict
+  # ---------------------------------------------------------------------------
+  validate:
+    name: offline gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: stakater/actions/checkout@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+      - uses: stakater/actions/setup-helm@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+
+      # validate.sh parses rendered YAML with PyYAML. python3 is preinstalled on
+      # the runner, so this needs no setup action — which is just as well, since
+      # stakater/actions has no setup-python.
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet --no-input pyyaml
+
+      # promtool and kubeconform come from pinned container images inside
+      # validate.sh; jq is preinstalled.
+      - name: Run the gate
+        working-directory: harbor-observability
+        run: ./tests/validate.sh
+
+  # ---------------------------------------------------------------------------
+  # Prove the gate still bites. validate.sh passes on a chart with no rules at
+  # all — vacuously — and an earlier version of this mutation test asserted only
+  # that a mutation turned it RED, never why, so ten cases went red for the same
+  # unrelated reason and exercised nothing.
+  #
+  # Each case now breaks one thing and requires the failure message for THAT
+  # guard. If you add a guard to validate.sh, add its mutation, or the guard is
+  # untested.
+  # ---------------------------------------------------------------------------
+  mutation:
+    name: the gate rejects what it should
+    runs-on: ubuntu-latest
+    steps:
+      - uses: stakater/actions/checkout@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+      - uses: stakater/actions/setup-helm@09de04add73747101087ba9f7e566860d064b91a # v0.1.0
+
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet --no-input pyyaml
+
+      - name: Metric gate self-check
+        working-directory: harbor-observability
+        run: ./tests/check_metrics_selftest.sh
+
+      # 23 cases, each copying the chart and breaking one thing: a bumped
+      # appVersion without a recapture, a hand-edited allowlist, status="failed"
+      # where Harbor emits "fail", driver="s3" where it emits s3aws, a 4xx
+      # error-rate selector, rate() on a gauge, a join without namespace, an
+      # alert with no unit test. Takes several minutes: each case runs the whole
+      # gate.
+      - name: Mutation test
+        working-directory: harbor-observability
+        run: ./tests/validate_selftest.sh
+
+  # ---------------------------------------------------------------------------
+  # NOT RUN HERE: tests/e2e/run.sh.
+  #
+  # It needs a running Harbor — which needs PostgreSQL, Valkey, object storage
+  # and ~20 minutes of real `for` windows — and this chart does not install
+  # Harbor. It is the layer that found the chart's worst bug (a total core
+  # outage raised no critical alert, because Harbor's exporter polls component
+  # health through the core), so it is not optional; it is just not a
+  # per-PR job yet.
+  #
+  # Run it by hand against a cluster that already has Harbor:
+  #   SKIP_STACK=1 HARBOR_NS=harbor HARBOR_RELEASE=<release> ./tests/e2e/run.sh
+  # See harbor-observability/tests/e2e/README.md.
+  # ---------------------------------------------------------------------------

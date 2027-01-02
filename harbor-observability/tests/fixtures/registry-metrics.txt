@@ -1,0 +1,605 @@
+# HELP go_gc_duration_seconds A summary of the wall-time pause (stop-the-world) duration in garbage collection cycles.
+# TYPE go_gc_duration_seconds summary
+go_gc_duration_seconds{quantile="0"} 6.2333e-05
+go_gc_duration_seconds{quantile="0.25"} 0.000216833
+go_gc_duration_seconds{quantile="0.5"} 0.000441791
+go_gc_duration_seconds{quantile="0.75"} 0.001307
+go_gc_duration_seconds{quantile="1"} 0.058502292
+go_gc_duration_seconds_sum 0.459911659
+go_gc_duration_seconds_count 299
+# HELP go_gc_gogc_percent Heap size target percentage configured by the user, otherwise 100. This value is set by the GOGC environment variable, and the runtime/debug.SetGCPercent function. Sourced from /gc/gogc:percent.
+# TYPE go_gc_gogc_percent gauge
+go_gc_gogc_percent 100
+# HELP go_gc_gomemlimit_bytes Go runtime memory limit configured by the user, otherwise math.MaxInt64. This value is set by the GOMEMLIMIT environment variable, and the runtime/debug.SetMemoryLimit function. Sourced from /gc/gomemlimit:bytes.
+# TYPE go_gc_gomemlimit_bytes gauge
+go_gc_gomemlimit_bytes 9.223372036854776e+18
+# HELP go_goroutines Number of goroutines that currently exist.
+# TYPE go_goroutines gauge
+go_goroutines 11
+# HELP go_info Information about the Go environment.
+# TYPE go_info gauge
+go_info{version="go1.27.3"} 1
+# HELP go_memstats_alloc_bytes Number of bytes allocated in heap and currently in use. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_alloc_bytes gauge
+go_memstats_alloc_bytes 4.597608e+06
+# HELP go_memstats_alloc_bytes_total Total number of bytes allocated in heap until now, even if released already. Equals to /gc/heap/allocs:bytes.
+# TYPE go_memstats_alloc_bytes_total counter
+go_memstats_alloc_bytes_total 2.625019728e+09
+# HELP go_memstats_buck_hash_sys_bytes Number of bytes used by the profiling bucket hash table. Equals to /memory/classes/profiling/buckets:bytes.
+# TYPE go_memstats_buck_hash_sys_bytes gauge
+go_memstats_buck_hash_sys_bytes 1.737309e+06
+# HELP go_memstats_frees_total Total number of heap objects frees. Equals to /gc/heap/frees:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_frees_total counter
+go_memstats_frees_total 5.136583e+06
+# HELP go_memstats_gc_sys_bytes Number of bytes used for garbage collection system metadata. Equals to /memory/classes/metadata/other:bytes.
+# TYPE go_memstats_gc_sys_bytes gauge
+go_memstats_gc_sys_bytes 3.765504e+06
+# HELP go_memstats_heap_alloc_bytes Number of heap bytes allocated and currently in use, same as go_memstats_alloc_bytes. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_heap_alloc_bytes gauge
+go_memstats_heap_alloc_bytes 4.597608e+06
+# HELP go_memstats_heap_idle_bytes Number of heap bytes waiting to be used. Equals to /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_idle_bytes gauge
+go_memstats_heap_idle_bytes 1.23199488e+08
+# HELP go_memstats_heap_inuse_bytes Number of heap bytes that are in use. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes
+# TYPE go_memstats_heap_inuse_bytes gauge
+go_memstats_heap_inuse_bytes 9.347072e+06
+# HELP go_memstats_heap_objects Number of currently allocated objects. Equals to /gc/heap/objects:objects.
+# TYPE go_memstats_heap_objects gauge
+go_memstats_heap_objects 21079
+# HELP go_memstats_heap_released_bytes Number of heap bytes released to OS. Equals to /memory/classes/heap/released:bytes.
+# TYPE go_memstats_heap_released_bytes gauge
+go_memstats_heap_released_bytes 4.8889856e+07
+# HELP go_memstats_heap_sys_bytes Number of heap bytes obtained from system. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes + /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_sys_bytes gauge
+go_memstats_heap_sys_bytes 1.3254656e+08
+# HELP go_memstats_last_gc_time_seconds Number of seconds since 1970 of last garbage collection.
+# TYPE go_memstats_last_gc_time_seconds gauge
+go_memstats_last_gc_time_seconds 1.7988809875867906e+09
+# HELP go_memstats_mallocs_total Total number of heap objects allocated, both live and gc-ed. Semantically a counter version for go_memstats_heap_objects gauge. Equals to /gc/heap/allocs:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_mallocs_total counter
+go_memstats_mallocs_total 5.157662e+06
+# HELP go_memstats_mcache_inuse_bytes Number of bytes in use by mcache structures. Equals to /memory/classes/metadata/mcache/inuse:bytes.
+# TYPE go_memstats_mcache_inuse_bytes gauge
+go_memstats_mcache_inuse_bytes 22960
+# HELP go_memstats_mcache_sys_bytes Number of bytes used for mcache structures obtained from system. Equals to /memory/classes/metadata/mcache/inuse:bytes + /memory/classes/metadata/mcache/free:bytes.
+# TYPE go_memstats_mcache_sys_bytes gauge
+go_memstats_mcache_sys_bytes 32144
+# HELP go_memstats_mspan_inuse_bytes Number of bytes in use by mspan structures. Equals to /memory/classes/metadata/mspan/inuse:bytes.
+# TYPE go_memstats_mspan_inuse_bytes gauge
+go_memstats_mspan_inuse_bytes 225280
+# HELP go_memstats_mspan_sys_bytes Number of bytes used for mspan structures obtained from system. Equals to /memory/classes/metadata/mspan/inuse:bytes + /memory/classes/metadata/mspan/free:bytes.
+# TYPE go_memstats_mspan_sys_bytes gauge
+go_memstats_mspan_sys_bytes 505920
+# HELP go_memstats_next_gc_bytes Number of heap bytes when next garbage collection will take place. Equals to /gc/heap/goal:bytes.
+# TYPE go_memstats_next_gc_bytes gauge
+go_memstats_next_gc_bytes 9.520154e+06
+# HELP go_memstats_other_sys_bytes Number of bytes used for other system allocations. Equals to /memory/classes/other:bytes.
+# TYPE go_memstats_other_sys_bytes gauge
+go_memstats_other_sys_bytes 1.604587e+06
+# HELP go_memstats_stack_inuse_bytes Number of bytes obtained from system for stack allocator in non-CGO environments. Equals to /memory/classes/heap/stacks:bytes.
+# TYPE go_memstats_stack_inuse_bytes gauge
+go_memstats_stack_inuse_bytes 1.671168e+06
+# HELP go_memstats_stack_sys_bytes Number of bytes obtained from system for stack allocator. Equals to /memory/classes/heap/stacks:bytes + /memory/classes/os-stacks:bytes.
+# TYPE go_memstats_stack_sys_bytes gauge
+go_memstats_stack_sys_bytes 1.671168e+06
+# HELP go_memstats_sys_bytes Number of bytes obtained from system. Equals to /memory/classes/total:byte.
+# TYPE go_memstats_sys_bytes gauge
+go_memstats_sys_bytes 1.41863192e+08
+# HELP go_sched_gomaxprocs_threads The current runtime.GOMAXPROCS setting, or the number of operating system threads that can execute user-level Go code simultaneously. Sourced from /sched/gomaxprocs:threads.
+# TYPE go_sched_gomaxprocs_threads gauge
+go_sched_gomaxprocs_threads 10
+# HELP go_threads Number of OS threads created.
+# TYPE go_threads gauge
+go_threads 13
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 85.72
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 1.073741816e+09
+# HELP process_network_receive_bytes_total Number of bytes received by the process over the network.
+# TYPE process_network_receive_bytes_total counter
+process_network_receive_bytes_total 3.30723763e+08
+# HELP process_network_transmit_bytes_total Number of bytes sent by the process over the network.
+# TYPE process_network_transmit_bytes_total counter
+process_network_transmit_bytes_total 3.31073073e+08
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 14
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 1.14839552e+08
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.7988801264e+09
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes 1.387204608e+09
+# HELP process_virtual_memory_max_bytes Maximum amount of virtual memory available in bytes.
+# TYPE process_virtual_memory_max_bytes gauge
+process_virtual_memory_max_bytes 1.8446744073709552e+19
+# HELP promhttp_metric_handler_requests_in_flight Current number of scrapes being served.
+# TYPE promhttp_metric_handler_requests_in_flight gauge
+promhttp_metric_handler_requests_in_flight 1
+# HELP promhttp_metric_handler_requests_total Total number of scrapes by HTTP status code.
+# TYPE promhttp_metric_handler_requests_total counter
+promhttp_metric_handler_requests_total{code="200"} 1
+promhttp_metric_handler_requests_total{code="500"} 0
+promhttp_metric_handler_requests_total{code="503"} 0
+# HELP registry_http_in_flight_requests The in-flight HTTP requests
+# TYPE registry_http_in_flight_requests gauge
+registry_http_in_flight_requests{handler="base"} 0
+registry_http_in_flight_requests{handler="blob"} 0
+registry_http_in_flight_requests{handler="blob_upload"} 0
+registry_http_in_flight_requests{handler="blob_upload_chunk"} 0
+registry_http_in_flight_requests{handler="catalog"} 0
+registry_http_in_flight_requests{handler="manifest"} 0
+registry_http_in_flight_requests{handler="tags"} 0
+# HELP registry_http_request_duration_seconds The HTTP request latencies in seconds.
+# TYPE registry_http_request_duration_seconds histogram
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="0.005"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="0.01"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="0.025"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="0.05"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="0.1"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="0.25"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="0.5"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="1"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="2.5"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="5"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="10"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="25"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="60"} 1
+registry_http_request_duration_seconds_bucket{handler="base",method="get",le="+Inf"} 1
+registry_http_request_duration_seconds_sum{handler="base",method="get"} 0.000797083
+registry_http_request_duration_seconds_count{handler="base",method="get"} 1
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="0.005"} 0
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="0.01"} 0
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="0.025"} 0
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="0.05"} 0
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="0.1"} 45
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="0.25"} 91
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="0.5"} 92
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="1"} 93
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="2.5"} 93
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="5"} 93
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="10"} 93
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="25"} 93
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="60"} 93
+registry_http_request_duration_seconds_bucket{handler="blob",method="get",le="+Inf"} 93
+registry_http_request_duration_seconds_sum{handler="blob",method="get"} 11.052018500999997
+registry_http_request_duration_seconds_count{handler="blob",method="get"} 93
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="0.005"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="0.01"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="0.025"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="0.05"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="0.1"} 58
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="0.25"} 141
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="0.5"} 161
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="1"} 161
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="2.5"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="5"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="10"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="25"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="60"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload",method="post",le="+Inf"} 168
+registry_http_request_duration_seconds_sum{handler="blob_upload",method="post"} 32.87775106200002
+registry_http_request_duration_seconds_count{handler="blob_upload",method="post"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="0.005"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="0.01"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="0.025"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="0.05"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="0.1"} 30
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="0.25"} 127
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="0.5"} 164
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="1"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="2.5"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="5"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="10"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="25"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="60"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="patch",le="+Inf"} 168
+registry_http_request_duration_seconds_sum{handler="blob_upload_chunk",method="patch"} 32.072898718000005
+registry_http_request_duration_seconds_count{handler="blob_upload_chunk",method="patch"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="0.005"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="0.01"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="0.025"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="0.05"} 0
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="0.1"} 5
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="0.25"} 128
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="0.5"} 165
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="1"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="2.5"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="5"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="10"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="25"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="60"} 168
+registry_http_request_duration_seconds_bucket{handler="blob_upload_chunk",method="put",le="+Inf"} 168
+registry_http_request_duration_seconds_sum{handler="blob_upload_chunk",method="put"} 32.809437851000006
+registry_http_request_duration_seconds_count{handler="blob_upload_chunk",method="put"} 168
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="0.005"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="0.01"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="0.025"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="0.05"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="0.1"} 49
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="0.25"} 98
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="0.5"} 100
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="1"} 101
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="2.5"} 101
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="5"} 101
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="10"} 101
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="25"} 101
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="60"} 101
+registry_http_request_duration_seconds_bucket{handler="manifest",method="get",le="+Inf"} 101
+registry_http_request_duration_seconds_sum{handler="manifest",method="get"} 12.104675016
+registry_http_request_duration_seconds_count{handler="manifest",method="get"} 101
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="0.005"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="0.01"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="0.025"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="0.05"} 0
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="0.1"} 25
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="0.25"} 51
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="0.5"} 52
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="1"} 52
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="2.5"} 52
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="5"} 52
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="10"} 52
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="25"} 52
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="60"} 52
+registry_http_request_duration_seconds_bucket{handler="manifest",method="put",le="+Inf"} 52
+registry_http_request_duration_seconds_sum{handler="manifest",method="put"} 6.231886127000001
+registry_http_request_duration_seconds_count{handler="manifest",method="put"} 52
+# HELP registry_http_request_size_bytes The HTTP request sizes in bytes.
+# TYPE registry_http_request_size_bytes histogram
+registry_http_request_size_bytes_bucket{handler="base",le="1024"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="2048"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="4096"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="8192"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="16384"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="32768"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="65536"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="131072"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="262144"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="524288"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="1.048576e+06"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="2.097152e+06"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="4.194304e+06"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="8.388608e+06"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="1.6777216e+07"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="3.3554432e+07"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="6.7108864e+07"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="1.34217728e+08"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="2.68435456e+08"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="5.36870912e+08"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="1.073741824e+09"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="2.147483648e+09"} 1
+registry_http_request_size_bytes_bucket{handler="base",le="+Inf"} 1
+registry_http_request_size_bytes_sum{handler="base"} 89
+registry_http_request_size_bytes_count{handler="base"} 1
+registry_http_request_size_bytes_bucket{handler="blob",le="1024"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="2048"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="4096"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="8192"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="16384"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="32768"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="65536"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="131072"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="262144"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="524288"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="1.048576e+06"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="2.097152e+06"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="4.194304e+06"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="8.388608e+06"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="1.6777216e+07"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="3.3554432e+07"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="6.7108864e+07"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="1.34217728e+08"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="2.68435456e+08"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="5.36870912e+08"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="1.073741824e+09"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="2.147483648e+09"} 93
+registry_http_request_size_bytes_bucket{handler="blob",le="+Inf"} 93
+registry_http_request_size_bytes_sum{handler="blob"} 31101
+registry_http_request_size_bytes_count{handler="blob"} 93
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="1024"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="2048"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="4096"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="8192"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="16384"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="32768"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="65536"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="131072"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="262144"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="524288"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="1.048576e+06"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="2.097152e+06"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="4.194304e+06"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="8.388608e+06"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="1.6777216e+07"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="3.3554432e+07"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="6.7108864e+07"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="1.34217728e+08"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="2.68435456e+08"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="5.36870912e+08"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="1.073741824e+09"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="2.147483648e+09"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload",le="+Inf"} 168
+registry_http_request_size_bytes_sum{handler="blob_upload"} 100006
+registry_http_request_size_bytes_count{handler="blob_upload"} 168
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="1024"} 192
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="2048"} 241
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="4096"} 257
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="8192"} 265
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="16384"} 273
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="32768"} 281
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="65536"} 281
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="131072"} 288
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="262144"} 288
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="524288"} 288
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="1.048576e+06"} 296
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="2.097152e+06"} 301
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="4.194304e+06"} 323
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="8.388608e+06"} 328
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="1.6777216e+07"} 329
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="3.3554432e+07"} 336
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="6.7108864e+07"} 336
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="1.34217728e+08"} 336
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="2.68435456e+08"} 336
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="5.36870912e+08"} 336
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="1.073741824e+09"} 336
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="2.147483648e+09"} 336
+registry_http_request_size_bytes_bucket{handler="blob_upload_chunk",le="+Inf"} 336
+registry_http_request_size_bytes_sum{handler="blob_upload_chunk"} 2.68224896e+08
+registry_http_request_size_bytes_count{handler="blob_upload_chunk"} 336
+registry_http_request_size_bytes_bucket{handler="manifest",le="1024"} 101
+registry_http_request_size_bytes_bucket{handler="manifest",le="2048"} 142
+registry_http_request_size_bytes_bucket{handler="manifest",le="4096"} 150
+registry_http_request_size_bytes_bucket{handler="manifest",le="8192"} 150
+registry_http_request_size_bytes_bucket{handler="manifest",le="16384"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="32768"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="65536"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="131072"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="262144"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="524288"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="1.048576e+06"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="2.097152e+06"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="4.194304e+06"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="8.388608e+06"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="1.6777216e+07"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="3.3554432e+07"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="6.7108864e+07"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="1.34217728e+08"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="2.68435456e+08"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="5.36870912e+08"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="1.073741824e+09"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="2.147483648e+09"} 153
+registry_http_request_size_bytes_bucket{handler="manifest",le="+Inf"} 153
+registry_http_request_size_bytes_sum{handler="manifest"} 174103
+registry_http_request_size_bytes_count{handler="manifest"} 153
+# HELP registry_http_requests_total Total number of HTTP requests made.
+# TYPE registry_http_requests_total counter
+registry_http_requests_total{code="200",handler="blob",method="get"} 93
+registry_http_requests_total{code="200",handler="manifest",method="get"} 101
+registry_http_requests_total{code="201",handler="blob_upload_chunk",method="put"} 168
+registry_http_requests_total{code="201",handler="manifest",method="put"} 52
+registry_http_requests_total{code="202",handler="blob_upload",method="post"} 168
+registry_http_requests_total{code="202",handler="blob_upload_chunk",method="patch"} 168
+registry_http_requests_total{code="401",handler="base",method="get"} 1
+# HELP registry_http_response_size_bytes The HTTP response sizes in bytes.
+# TYPE registry_http_response_size_bytes histogram
+registry_http_response_size_bytes_bucket{handler="base",le="1024"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="2048"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="4096"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="8192"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="16384"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="32768"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="65536"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="131072"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="262144"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="524288"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="1.048576e+06"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="2.097152e+06"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="4.194304e+06"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="8.388608e+06"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="1.6777216e+07"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="3.3554432e+07"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="6.7108864e+07"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="1.34217728e+08"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="2.68435456e+08"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="5.36870912e+08"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="1.073741824e+09"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="2.147483648e+09"} 1
+registry_http_response_size_bytes_bucket{handler="base",le="+Inf"} 1
+registry_http_response_size_bytes_sum{handler="base"} 87
+registry_http_response_size_bytes_count{handler="base"} 1
+registry_http_response_size_bytes_bucket{handler="blob",le="1024"} 63
+registry_http_response_size_bytes_bucket{handler="blob",le="2048"} 63
+registry_http_response_size_bytes_bucket{handler="blob",le="4096"} 63
+registry_http_response_size_bytes_bucket{handler="blob",le="8192"} 63
+registry_http_response_size_bytes_bucket{handler="blob",le="16384"} 71
+registry_http_response_size_bytes_bucket{handler="blob",le="32768"} 71
+registry_http_response_size_bytes_bucket{handler="blob",le="65536"} 71
+registry_http_response_size_bytes_bucket{handler="blob",le="131072"} 71
+registry_http_response_size_bytes_bucket{handler="blob",le="262144"} 71
+registry_http_response_size_bytes_bucket{handler="blob",le="524288"} 71
+registry_http_response_size_bytes_bucket{handler="blob",le="1.048576e+06"} 72
+registry_http_response_size_bytes_bucket{handler="blob",le="2.097152e+06"} 77
+registry_http_response_size_bytes_bucket{handler="blob",le="4.194304e+06"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="8.388608e+06"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="1.6777216e+07"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="3.3554432e+07"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="6.7108864e+07"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="1.34217728e+08"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="2.68435456e+08"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="5.36870912e+08"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="1.073741824e+09"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="2.147483648e+09"} 93
+registry_http_response_size_bytes_bucket{handler="blob",le="+Inf"} 93
+registry_http_response_size_bytes_sum{handler="blob"} 5.6500109e+07
+registry_http_response_size_bytes_count{handler="blob"} 93
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="1024"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="2048"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="4096"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="8192"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="16384"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="32768"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="65536"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="131072"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="262144"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="524288"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="1.048576e+06"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="2.097152e+06"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="4.194304e+06"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="8.388608e+06"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="1.6777216e+07"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="3.3554432e+07"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="6.7108864e+07"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="1.34217728e+08"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="2.68435456e+08"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="5.36870912e+08"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="1.073741824e+09"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="2.147483648e+09"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload",le="+Inf"} 168
+registry_http_response_size_bytes_sum{handler="blob_upload"} 0
+registry_http_response_size_bytes_count{handler="blob_upload"} 168
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="1024"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="2048"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="4096"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="8192"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="16384"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="32768"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="65536"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="131072"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="262144"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="524288"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="1.048576e+06"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="2.097152e+06"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="4.194304e+06"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="8.388608e+06"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="1.6777216e+07"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="3.3554432e+07"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="6.7108864e+07"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="1.34217728e+08"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="2.68435456e+08"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="5.36870912e+08"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="1.073741824e+09"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="2.147483648e+09"} 336
+registry_http_response_size_bytes_bucket{handler="blob_upload_chunk",le="+Inf"} 336
+registry_http_response_size_bytes_sum{handler="blob_upload_chunk"} 0
+registry_http_response_size_bytes_count{handler="blob_upload_chunk"} 336
+registry_http_response_size_bytes_bucket{handler="manifest",le="1024"} 123
+registry_http_response_size_bytes_bucket{handler="manifest",le="2048"} 132
+registry_http_response_size_bytes_bucket{handler="manifest",le="4096"} 140
+registry_http_response_size_bytes_bucket{handler="manifest",le="8192"} 140
+registry_http_response_size_bytes_bucket{handler="manifest",le="16384"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="32768"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="65536"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="131072"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="262144"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="524288"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="1.048576e+06"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="2.097152e+06"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="4.194304e+06"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="8.388608e+06"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="1.6777216e+07"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="3.3554432e+07"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="6.7108864e+07"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="1.34217728e+08"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="2.68435456e+08"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="5.36870912e+08"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="1.073741824e+09"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="2.147483648e+09"} 153
+registry_http_response_size_bytes_bucket{handler="manifest",le="+Inf"} 153
+registry_http_response_size_bytes_sum{handler="manifest"} 204335
+registry_http_response_size_bytes_count{handler="manifest"} 153
+# HELP registry_storage_action_seconds The number of seconds that the storage action takes
+# TYPE registry_storage_action_seconds histogram
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="0.005"} 101
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="0.01"} 140
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="0.025"} 160
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="0.05"} 166
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="0.1"} 167
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="0.25"} 168
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="0.5"} 168
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="1"} 168
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="2.5"} 168
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="5"} 168
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="10"} 168
+registry_storage_action_seconds_bucket{action="Delete",driver="s3aws",le="+Inf"} 168
+registry_storage_action_seconds_sum{action="Delete",driver="s3aws"} 1.2553769999999993
+registry_storage_action_seconds_count{action="Delete",driver="s3aws"} 168
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="0.005"} 735
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="0.01"} 794
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="0.025"} 832
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="0.05"} 847
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="0.1"} 853
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="0.25"} 856
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="0.5"} 856
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="1"} 856
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="2.5"} 856
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="5"} 856
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="10"} 856
+registry_storage_action_seconds_bucket{action="GetContent",driver="s3aws",le="+Inf"} 856
+registry_storage_action_seconds_sum{action="GetContent",driver="s3aws"} 3.435838975000001
+registry_storage_action_seconds_count{action="GetContent",driver="s3aws"} 856
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="0.005"} 146
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="0.01"} 156
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="0.025"} 162
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="0.05"} 166
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="0.1"} 168
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="0.25"} 168
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="0.5"} 168
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="1"} 168
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="2.5"} 168
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="5"} 168
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="10"} 168
+registry_storage_action_seconds_bucket{action="List",driver="s3aws",le="+Inf"} 168
+registry_storage_action_seconds_sum{action="List",driver="s3aws"} 0.6604110000000003
+registry_storage_action_seconds_count{action="List",driver="s3aws"} 168
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="0.005"} 25
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="0.01"} 84
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="0.025"} 141
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="0.05"} 158
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="0.1"} 166
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="0.25"} 168
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="0.5"} 168
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="1"} 168
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="2.5"} 168
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="5"} 168
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="10"} 168
+registry_storage_action_seconds_bucket{action="Move",driver="s3aws",le="+Inf"} 168
+registry_storage_action_seconds_sum{action="Move",driver="s3aws"} 2.7745690030000003
+registry_storage_action_seconds_count{action="Move",driver="s3aws"} 168
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="0.005"} 915
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="0.01"} 1015
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="0.025"} 1073
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="0.05"} 1096
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="0.1"} 1102
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="0.25"} 1105
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="0.5"} 1105
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="1"} 1105
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="2.5"} 1112
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="5"} 1112
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="10"} 1112
+registry_storage_action_seconds_bucket{action="PutContent",driver="s3aws",le="+Inf"} 1112
+registry_storage_action_seconds_sum{action="PutContent",driver="s3aws"} 12.088368606999998
+registry_storage_action_seconds_count{action="PutContent",driver="s3aws"} 1112
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="0.005"} 611
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="0.01"} 645
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="0.025"} 654
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="0.05"} 658
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="0.1"} 659
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="0.25"} 659
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="0.5"} 659
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="1"} 659
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="2.5"} 659
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="5"} 659
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="10"} 659
+registry_storage_action_seconds_bucket{action="Stat",driver="s3aws",le="+Inf"} 659
+registry_storage_action_seconds_sum{action="Stat",driver="s3aws"} 1.3400602080000008
+registry_storage_action_seconds_count{action="Stat",driver="s3aws"} 659
+# HELP registry_storage_cache_total The number of cache request received
+# TYPE registry_storage_cache_total counter
+registry_storage_cache_total{type="Hit"} 587
+registry_storage_cache_total{type="Miss"} 357
+registry_storage_cache_total{type="Request"} 944

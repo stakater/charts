@@ -1,0 +1,44 @@
+{{- if and (.Values.prometheus.rules.harbor.registrySlowManifests) (.Values.prometheus.rules.harbor.registrySlowManifests.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.registrySlowManifests }}
+{{- $ns := include "harbor-observability.namespace" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-registry-slow-manifests
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.pull
+      rules:
+        # Roadmap story 1.2. The threshold must sit ON a bucket boundary
+        # (0.005 … 1, 2.5, 5, 10, 25, 60, +Inf): off a boundary the value is
+        # linear interpolation that moves with traffic mix, not with latency.
+        #
+        # READS only: `handler="manifest"` alone also covers the manifest PUT
+        # that commits every push, which sum by (le) then folded into a "p99
+        # manifest READ". Scoped to get/head — note the registry emits LOWERCASE
+        # methods while the core emits uppercase.
+        #
+        # Blob-read latency is deliberately NOT alerted here — it is a function
+        # of blob size and client bandwidth, so it would page on a customer
+        # pulling 4 GB over a slow link. It is on the dashboard instead.
+        - alert: HarborRegistrySlowManifests
+          expr: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(registry_http_request_duration_seconds_bucket{handler="manifest",method=~"get|head"}[10m]))
+            ) > {{ $r.thresholdSeconds }}
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: registry
+          annotations:
+            summary: "Harbor manifest reads are slow (p99 {{`{{ $value | humanizeDuration }}`}})"
+            description: "The 99th percentile manifest read is above {{ $r.thresholdSeconds }}s. Every pull starts with a manifest read, so this is pull latency every client feels. A rollout that times out waiting for an image is an outage even though nothing returned an error."
+{{- end }}

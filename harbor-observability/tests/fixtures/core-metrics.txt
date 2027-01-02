@@ -1,0 +1,283 @@
+# HELP go_gc_duration_seconds A summary of the wall-time pause (stop-the-world) duration in garbage collection cycles.
+# TYPE go_gc_duration_seconds summary
+go_gc_duration_seconds{quantile="0"} 3.8834e-05
+go_gc_duration_seconds{quantile="0.25"} 0.000147375
+go_gc_duration_seconds{quantile="0.5"} 0.00050025
+go_gc_duration_seconds{quantile="0.75"} 0.001471125
+go_gc_duration_seconds{quantile="1"} 0.008469292
+go_gc_duration_seconds_sum 0.034878215
+go_gc_duration_seconds_count 33
+# HELP go_gc_gogc_percent Heap size target percentage configured by the user, otherwise 100. This value is set by the GOGC environment variable, and the runtime/debug.SetGCPercent function. Sourced from /gc/gogc:percent.
+# TYPE go_gc_gogc_percent gauge
+go_gc_gogc_percent 100
+# HELP go_gc_gomemlimit_bytes Go runtime memory limit configured by the user, otherwise math.MaxInt64. This value is set by the GOMEMLIMIT environment variable, and the runtime/debug.SetMemoryLimit function. Sourced from /gc/gomemlimit:bytes.
+# TYPE go_gc_gomemlimit_bytes gauge
+go_gc_gomemlimit_bytes 9.223372036854776e+18
+# HELP go_goroutines Number of goroutines that currently exist.
+# TYPE go_goroutines gauge
+go_goroutines 34
+# HELP go_info Information about the Go environment.
+# TYPE go_info gauge
+go_info{version="go1.27.3"} 1
+# HELP go_memstats_alloc_bytes Number of bytes allocated in heap and currently in use. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_alloc_bytes gauge
+go_memstats_alloc_bytes 2.595924e+07
+# HELP go_memstats_alloc_bytes_total Total number of bytes allocated in heap until now, even if released already. Equals to /gc/heap/allocs:bytes.
+# TYPE go_memstats_alloc_bytes_total counter
+go_memstats_alloc_bytes_total 4.32875464e+08
+# HELP go_memstats_buck_hash_sys_bytes Number of bytes used by the profiling bucket hash table. Equals to /memory/classes/profiling/buckets:bytes.
+# TYPE go_memstats_buck_hash_sys_bytes gauge
+go_memstats_buck_hash_sys_bytes 1.756605e+06
+# HELP go_memstats_frees_total Total number of heap objects frees. Equals to /gc/heap/frees:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_frees_total counter
+go_memstats_frees_total 4.322224e+06
+# HELP go_memstats_gc_sys_bytes Number of bytes used for garbage collection system metadata. Equals to /memory/classes/metadata/other:bytes.
+# TYPE go_memstats_gc_sys_bytes gauge
+go_memstats_gc_sys_bytes 4.628224e+06
+# HELP go_memstats_heap_alloc_bytes Number of heap bytes allocated and currently in use, same as go_memstats_alloc_bytes. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_heap_alloc_bytes gauge
+go_memstats_heap_alloc_bytes 2.595924e+07
+# HELP go_memstats_heap_idle_bytes Number of heap bytes waiting to be used. Equals to /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_idle_bytes gauge
+go_memstats_heap_idle_bytes 2.3994368e+07
+# HELP go_memstats_heap_inuse_bytes Number of heap bytes that are in use. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes
+# TYPE go_memstats_heap_inuse_bytes gauge
+go_memstats_heap_inuse_bytes 4.1017344e+07
+# HELP go_memstats_heap_objects Number of currently allocated objects. Equals to /gc/heap/objects:objects.
+# TYPE go_memstats_heap_objects gauge
+go_memstats_heap_objects 132198
+# HELP go_memstats_heap_released_bytes Number of heap bytes released to OS. Equals to /memory/classes/heap/released:bytes.
+# TYPE go_memstats_heap_released_bytes gauge
+go_memstats_heap_released_bytes 1.8784256e+07
+# HELP go_memstats_heap_sys_bytes Number of heap bytes obtained from system. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes + /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_sys_bytes gauge
+go_memstats_heap_sys_bytes 6.5011712e+07
+# HELP go_memstats_last_gc_time_seconds Number of seconds since 1970 of last garbage collection.
+# TYPE go_memstats_last_gc_time_seconds gauge
+go_memstats_last_gc_time_seconds 1.7988809929462914e+09
+# HELP go_memstats_mallocs_total Total number of heap objects allocated, both live and gc-ed. Semantically a counter version for go_memstats_heap_objects gauge. Equals to /gc/heap/allocs:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_mallocs_total counter
+go_memstats_mallocs_total 4.454422e+06
+# HELP go_memstats_mcache_inuse_bytes Number of bytes in use by mcache structures. Equals to /memory/classes/metadata/mcache/inuse:bytes.
+# TYPE go_memstats_mcache_inuse_bytes gauge
+go_memstats_mcache_inuse_bytes 22960
+# HELP go_memstats_mcache_sys_bytes Number of bytes used for mcache structures obtained from system. Equals to /memory/classes/metadata/mcache/inuse:bytes + /memory/classes/metadata/mcache/free:bytes.
+# TYPE go_memstats_mcache_sys_bytes gauge
+go_memstats_mcache_sys_bytes 32144
+# HELP go_memstats_mspan_inuse_bytes Number of bytes in use by mspan structures. Equals to /memory/classes/metadata/mspan/inuse:bytes.
+# TYPE go_memstats_mspan_inuse_bytes gauge
+go_memstats_mspan_inuse_bytes 702720
+# HELP go_memstats_mspan_sys_bytes Number of bytes used for mspan structures obtained from system. Equals to /memory/classes/metadata/mspan/inuse:bytes + /memory/classes/metadata/mspan/free:bytes.
+# TYPE go_memstats_mspan_sys_bytes gauge
+go_memstats_mspan_sys_bytes 848640
+# HELP go_memstats_next_gc_bytes Number of heap bytes when next garbage collection will take place. Equals to /gc/heap/goal:bytes.
+# TYPE go_memstats_next_gc_bytes gauge
+go_memstats_next_gc_bytes 4.903721e+07
+# HELP go_memstats_other_sys_bytes Number of bytes used for other system allocations. Equals to /memory/classes/other:bytes.
+# TYPE go_memstats_other_sys_bytes gauge
+go_memstats_other_sys_bytes 2.083787e+06
+# HELP go_memstats_stack_inuse_bytes Number of bytes obtained from system for stack allocator in non-CGO environments. Equals to /memory/classes/heap/stacks:bytes.
+# TYPE go_memstats_stack_inuse_bytes gauge
+go_memstats_stack_inuse_bytes 2.097152e+06
+# HELP go_memstats_stack_sys_bytes Number of bytes obtained from system for stack allocator. Equals to /memory/classes/heap/stacks:bytes + /memory/classes/os-stacks:bytes.
+# TYPE go_memstats_stack_sys_bytes gauge
+go_memstats_stack_sys_bytes 2.097152e+06
+# HELP go_memstats_sys_bytes Number of bytes obtained from system. Equals to /memory/classes/total:byte.
+# TYPE go_memstats_sys_bytes gauge
+go_memstats_sys_bytes 7.6458264e+07
+# HELP go_sched_gomaxprocs_threads The current runtime.GOMAXPROCS setting, or the number of operating system threads that can execute user-level Go code simultaneously. Sourced from /sched/gomaxprocs:threads.
+# TYPE go_sched_gomaxprocs_threads gauge
+go_sched_gomaxprocs_threads 10
+# HELP go_threads Number of OS threads created.
+# TYPE go_threads gauge
+go_threads 16
+# HELP harbor_core_http_inflight_requests The total number of requests
+# TYPE harbor_core_http_inflight_requests gauge
+harbor_core_http_inflight_requests 0
+# HELP harbor_core_http_request_duration_seconds The time duration of the requests
+# TYPE harbor_core_http_request_duration_seconds summary
+harbor_core_http_request_duration_seconds{method="GET",operation="GetHealth",quantile="0.5"} 0.001741
+harbor_core_http_request_duration_seconds{method="GET",operation="GetHealth",quantile="0.9"} 0.006101625
+harbor_core_http_request_duration_seconds{method="GET",operation="GetHealth",quantile="0.99"} 0.006101625
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="GetHealth"} 0.093308875
+harbor_core_http_request_duration_seconds_count{method="GET",operation="GetHealth"} 3
+harbor_core_http_request_duration_seconds{method="GET",operation="GetInternalconfig",quantile="0.5"} 0.00172025
+harbor_core_http_request_duration_seconds{method="GET",operation="GetInternalconfig",quantile="0.9"} 0.004539583
+harbor_core_http_request_duration_seconds{method="GET",operation="GetInternalconfig",quantile="0.99"} 0.006548291
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="GetInternalconfig"} 0.274666996
+harbor_core_http_request_duration_seconds_count{method="GET",operation="GetInternalconfig"} 39
+harbor_core_http_request_duration_seconds{method="GET",operation="GetPing",quantile="0.5"} 0.000812917
+harbor_core_http_request_duration_seconds{method="GET",operation="GetPing",quantile="0.9"} 0.005998958
+harbor_core_http_request_duration_seconds{method="GET",operation="GetPing",quantile="0.99"} 0.034685916
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="GetPing"} 1.7219258190000009
+harbor_core_http_request_duration_seconds_count{method="GET",operation="GetPing"} 277
+harbor_core_http_request_duration_seconds{method="GET",operation="GetSystemInfo",quantile="0.5"} 0.001218708
+harbor_core_http_request_duration_seconds{method="GET",operation="GetSystemInfo",quantile="0.9"} 0.004386167
+harbor_core_http_request_duration_seconds{method="GET",operation="GetSystemInfo",quantile="0.99"} 0.004386167
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="GetSystemInfo"} 0.089939375
+harbor_core_http_request_duration_seconds_count{method="GET",operation="GetSystemInfo"} 3
+harbor_core_http_request_duration_seconds{method="GET",operation="ListQuotas",quantile="0.5"} 0.144105875
+harbor_core_http_request_duration_seconds{method="GET",operation="ListQuotas",quantile="0.9"} 0.144105875
+harbor_core_http_request_duration_seconds{method="GET",operation="ListQuotas",quantile="0.99"} 0.144105875
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="ListQuotas"} 0.144105875
+harbor_core_http_request_duration_seconds_count{method="GET",operation="ListQuotas"} 1
+harbor_core_http_request_duration_seconds{method="GET",operation="ListRegistries",quantile="0.5"} 0.094560334
+harbor_core_http_request_duration_seconds{method="GET",operation="ListRegistries",quantile="0.9"} 0.094560334
+harbor_core_http_request_duration_seconds{method="GET",operation="ListRegistries",quantile="0.99"} 0.094560334
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="ListRegistries"} 0.094560334
+harbor_core_http_request_duration_seconds_count{method="GET",operation="ListRegistries"} 1
+harbor_core_http_request_duration_seconds{method="GET",operation="ListReplicationExecutions",quantile="0.5"} 0.085052666
+harbor_core_http_request_duration_seconds{method="GET",operation="ListReplicationExecutions",quantile="0.9"} 0.085052666
+harbor_core_http_request_duration_seconds{method="GET",operation="ListReplicationExecutions",quantile="0.99"} 0.085052666
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="ListReplicationExecutions"} 0.085052666
+harbor_core_http_request_duration_seconds_count{method="GET",operation="ListReplicationExecutions"} 1
+harbor_core_http_request_duration_seconds{method="GET",operation="ListReplicationPolicies",quantile="0.5"} 0.101705541
+harbor_core_http_request_duration_seconds{method="GET",operation="ListReplicationPolicies",quantile="0.9"} 0.138157833
+harbor_core_http_request_duration_seconds{method="GET",operation="ListReplicationPolicies",quantile="0.99"} 0.138157833
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="ListReplicationPolicies"} 0.23986337400000002
+harbor_core_http_request_duration_seconds_count{method="GET",operation="ListReplicationPolicies"} 2
+harbor_core_http_request_duration_seconds{method="GET",operation="unknown",quantile="0.5"} 0.004187459
+harbor_core_http_request_duration_seconds{method="GET",operation="unknown",quantile="0.9"} 0.008988125
+harbor_core_http_request_duration_seconds{method="GET",operation="unknown",quantile="0.99"} 0.090264667
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="unknown"} 2.236557459999999
+harbor_core_http_request_duration_seconds_count{method="GET",operation="unknown"} 96
+harbor_core_http_request_duration_seconds{method="GET",operation="v2_blob",quantile="0.5"} NaN
+harbor_core_http_request_duration_seconds{method="GET",operation="v2_blob",quantile="0.9"} NaN
+harbor_core_http_request_duration_seconds{method="GET",operation="v2_blob",quantile="0.99"} NaN
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="v2_blob"} 5.389443293000001
+harbor_core_http_request_duration_seconds_count{method="GET",operation="v2_blob"} 44
+harbor_core_http_request_duration_seconds{method="GET",operation="v2_manifest",quantile="0.5"} NaN
+harbor_core_http_request_duration_seconds{method="GET",operation="v2_manifest",quantile="0.9"} NaN
+harbor_core_http_request_duration_seconds{method="GET",operation="v2_manifest",quantile="0.99"} NaN
+harbor_core_http_request_duration_seconds_sum{method="GET",operation="v2_manifest"} 6.580615544999999
+harbor_core_http_request_duration_seconds_count{method="GET",operation="v2_manifest"} 50
+harbor_core_http_request_duration_seconds{method="HEAD",operation="v2_blob",quantile="0.5"} 0.003182667
+harbor_core_http_request_duration_seconds{method="HEAD",operation="v2_blob",quantile="0.9"} 0.013045791
+harbor_core_http_request_duration_seconds{method="HEAD",operation="v2_blob",quantile="0.99"} 0.028429625
+harbor_core_http_request_duration_seconds_sum{method="HEAD",operation="v2_blob"} 1.3198482870000001
+harbor_core_http_request_duration_seconds_count{method="HEAD",operation="v2_blob"} 168
+harbor_core_http_request_duration_seconds{method="HEAD",operation="v2_manifest",quantile="0.5"} 0.005747792
+harbor_core_http_request_duration_seconds{method="HEAD",operation="v2_manifest",quantile="0.9"} 0.019365291
+harbor_core_http_request_duration_seconds{method="HEAD",operation="v2_manifest",quantile="0.99"} 0.021132708
+harbor_core_http_request_duration_seconds_sum{method="HEAD",operation="v2_manifest"} 0.6682974549999998
+harbor_core_http_request_duration_seconds_count{method="HEAD",operation="v2_manifest"} 52
+harbor_core_http_request_duration_seconds{method="PATCH",operation="v2_blob_upload",quantile="0.5"} 0.137143875
+harbor_core_http_request_duration_seconds{method="PATCH",operation="v2_blob_upload",quantile="0.9"} 0.339397417
+harbor_core_http_request_duration_seconds{method="PATCH",operation="v2_blob_upload",quantile="0.99"} 0.682604875
+harbor_core_http_request_duration_seconds_sum{method="PATCH",operation="v2_blob_upload"} 34.140368765000005
+harbor_core_http_request_duration_seconds_count{method="PATCH",operation="v2_blob_upload"} 168
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateGCSchedule",quantile="0.5"} 0.124700792
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateGCSchedule",quantile="0.9"} 0.124700792
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateGCSchedule",quantile="0.99"} 0.124700792
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="CreateGCSchedule"} 0.124700792
+harbor_core_http_request_duration_seconds_count{method="POST",operation="CreateGCSchedule"} 1
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateProject",quantile="0.5"} 0.094869083
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateProject",quantile="0.9"} 0.094869083
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateProject",quantile="0.99"} 0.094869083
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="CreateProject"} 0.094869083
+harbor_core_http_request_duration_seconds_count{method="POST",operation="CreateProject"} 1
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateRegistry",quantile="0.5"} 0.093769916
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateRegistry",quantile="0.9"} 0.160730917
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateRegistry",quantile="0.99"} 0.160730917
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="CreateRegistry"} 0.254500833
+harbor_core_http_request_duration_seconds_count{method="POST",operation="CreateRegistry"} 2
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateReplicationPolicy",quantile="0.5"} 0.195658751
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateReplicationPolicy",quantile="0.9"} 0.195658751
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateReplicationPolicy",quantile="0.99"} 0.195658751
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="CreateReplicationPolicy"} 0.195658751
+harbor_core_http_request_duration_seconds_count{method="POST",operation="CreateReplicationPolicy"} 1
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateScanAllSchedule",quantile="0.5"} 0.098253625
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateScanAllSchedule",quantile="0.9"} 0.19160725
+harbor_core_http_request_duration_seconds{method="POST",operation="CreateScanAllSchedule",quantile="0.99"} 0.19160725
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="CreateScanAllSchedule"} 0.289860875
+harbor_core_http_request_duration_seconds_count{method="POST",operation="CreateScanAllSchedule"} 2
+harbor_core_http_request_duration_seconds{method="POST",operation="StartReplication",quantile="0.5"} 0.096119458
+harbor_core_http_request_duration_seconds{method="POST",operation="StartReplication",quantile="0.9"} 0.096119458
+harbor_core_http_request_duration_seconds{method="POST",operation="StartReplication",quantile="0.99"} 0.096119458
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="StartReplication"} 0.096119458
+harbor_core_http_request_duration_seconds_count{method="POST",operation="StartReplication"} 1
+harbor_core_http_request_duration_seconds{method="POST",operation="unknown",quantile="0.5"} 0.095244
+harbor_core_http_request_duration_seconds{method="POST",operation="unknown",quantile="0.9"} 0.120902709
+harbor_core_http_request_duration_seconds{method="POST",operation="unknown",quantile="0.99"} 0.120902709
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="unknown"} 0.854651374
+harbor_core_http_request_duration_seconds_count{method="POST",operation="unknown"} 41
+harbor_core_http_request_duration_seconds{method="POST",operation="v2_blob_upload",quantile="0.5"} 0.1149695
+harbor_core_http_request_duration_seconds{method="POST",operation="v2_blob_upload",quantile="0.9"} 0.184854417
+harbor_core_http_request_duration_seconds{method="POST",operation="v2_blob_upload",quantile="0.99"} 0.317470833
+harbor_core_http_request_duration_seconds_sum{method="POST",operation="v2_blob_upload"} 35.15923189799998
+harbor_core_http_request_duration_seconds_count{method="POST",operation="v2_blob_upload"} 168
+harbor_core_http_request_duration_seconds{method="PUT",operation="v2_blob_upload",quantile="0.5"} 0.479356792
+harbor_core_http_request_duration_seconds{method="PUT",operation="v2_blob_upload",quantile="0.9"} 1.1053448750000001
+harbor_core_http_request_duration_seconds{method="PUT",operation="v2_blob_upload",quantile="0.99"} 2.7333522930000003
+harbor_core_http_request_duration_seconds_sum{method="PUT",operation="v2_blob_upload"} 126.13534547900007
+harbor_core_http_request_duration_seconds_count{method="PUT",operation="v2_blob_upload"} 168
+harbor_core_http_request_duration_seconds{method="PUT",operation="v2_manifest",quantile="0.5"} 0.318802
+harbor_core_http_request_duration_seconds{method="PUT",operation="v2_manifest",quantile="0.9"} 0.806782417
+harbor_core_http_request_duration_seconds{method="PUT",operation="v2_manifest",quantile="0.99"} 1.023660959
+harbor_core_http_request_duration_seconds_sum{method="PUT",operation="v2_manifest"} 34.35587897299999
+harbor_core_http_request_duration_seconds_count{method="PUT",operation="v2_manifest"} 52
+# HELP harbor_core_http_request_total The total number of requests
+# TYPE harbor_core_http_request_total counter
+harbor_core_http_request_total{code="200",method="GET",operation="GetHealth"} 3
+harbor_core_http_request_total{code="200",method="GET",operation="GetInternalconfig"} 39
+harbor_core_http_request_total{code="200",method="GET",operation="GetPing"} 277
+harbor_core_http_request_total{code="200",method="GET",operation="GetSystemInfo"} 3
+harbor_core_http_request_total{code="200",method="GET",operation="ListQuotas"} 1
+harbor_core_http_request_total{code="200",method="GET",operation="ListRegistries"} 1
+harbor_core_http_request_total{code="200",method="GET",operation="ListReplicationExecutions"} 1
+harbor_core_http_request_total{code="200",method="GET",operation="ListReplicationPolicies"} 2
+harbor_core_http_request_total{code="200",method="GET",operation="unknown"} 48
+harbor_core_http_request_total{code="200",method="GET",operation="v2_blob"} 44
+harbor_core_http_request_total{code="200",method="GET",operation="v2_manifest"} 49
+harbor_core_http_request_total{code="200",method="POST",operation="unknown"} 39
+harbor_core_http_request_total{code="201",method="POST",operation="CreateGCSchedule"} 1
+harbor_core_http_request_total{code="201",method="POST",operation="CreateProject"} 1
+harbor_core_http_request_total{code="201",method="POST",operation="CreateScanAllSchedule"} 2
+harbor_core_http_request_total{code="201",method="PUT",operation="v2_blob_upload"} 168
+harbor_core_http_request_total{code="201",method="PUT",operation="v2_manifest"} 52
+harbor_core_http_request_total{code="202",method="PATCH",operation="v2_blob_upload"} 168
+harbor_core_http_request_total{code="202",method="POST",operation="v2_blob_upload"} 168
+harbor_core_http_request_total{code="400",method="POST",operation="CreateRegistry"} 1
+harbor_core_http_request_total{code="401",method="GET",operation="unknown"} 48
+harbor_core_http_request_total{code="404",method="GET",operation="v2_manifest"} 1
+harbor_core_http_request_total{code="404",method="HEAD",operation="v2_blob"} 168
+harbor_core_http_request_total{code="404",method="HEAD",operation="v2_manifest"} 52
+harbor_core_http_request_total{code="404",method="POST",operation="CreateReplicationPolicy"} 1
+harbor_core_http_request_total{code="404",method="POST",operation="StartReplication"} 1
+harbor_core_http_request_total{code="422",method="POST",operation="unknown"} 2
+harbor_core_http_request_total{code="500",method="POST",operation="CreateRegistry"} 1
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 10.5
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 1.073741816e+09
+# HELP process_network_receive_bytes_total Number of bytes received by the process over the network.
+# TYPE process_network_receive_bytes_total counter
+process_network_receive_bytes_total 3.3169496e+08
+# HELP process_network_transmit_bytes_total Number of bytes sent by the process over the network.
+# TYPE process_network_transmit_bytes_total counter
+process_network_transmit_bytes_total 3.32137747e+08
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 42
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 1.22462208e+08
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.79888012585e+09
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes 1.893978112e+09
+# HELP process_virtual_memory_max_bytes Maximum amount of virtual memory available in bytes.
+# TYPE process_virtual_memory_max_bytes gauge
+process_virtual_memory_max_bytes 1.8446744073709552e+19
+# HELP promhttp_metric_handler_requests_in_flight Current number of scrapes being served.
+# TYPE promhttp_metric_handler_requests_in_flight gauge
+promhttp_metric_handler_requests_in_flight 1
+# HELP promhttp_metric_handler_requests_total Total number of scrapes by HTTP status code.
+# TYPE promhttp_metric_handler_requests_total counter
+promhttp_metric_handler_requests_total{code="200"} 1
+promhttp_metric_handler_requests_total{code="500"} 0
+promhttp_metric_handler_requests_total{code="503"} 0

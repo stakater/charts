@@ -1,0 +1,36 @@
+{{- if and (.Values.prometheus.rules.harbor.exporterErroring) (.Values.prometheus.rules.harbor.exporterErroring.enabled) }}
+{{- $r := .Values.prometheus.rules.harbor.exporterErroring }}
+{{- $ns := include "harbor-observability.namespace" . }}
+{{- $jobs := printf "%s-(core|jobservice|registry|exporter)" .Values.harbor.release }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: harbor-exporter-erroring
+  namespace: {{ $ns }}
+  labels:
+    role: alert-rules
+    {{- include "harbor-observability.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: harbor.deadman
+      rules:
+        # Roadmap story 2.2. The exporter queries Harbor's API AND its
+        # database, so it can serve 5xx from its own /metrics handler while its
+        # scrape target still reports up and harbor_up is present. A strictly
+        # better signal than absent() alone, and it was sitting unused in the
+        # capture (codes 200, 500 and 503 all present on this metric).
+        - alert: HarborExporterErroring
+          expr: |
+            sum(rate(promhttp_metric_handler_requests_total{namespace="{{ $ns }}",job=~"{{ $jobs }}",code=~"5.."}[{{ $r.window }}])) > 0
+          for: {{ $r.for }}
+          labels:
+            severity: {{ $r.severity }}
+            rulesgroup: harbor
+            harbor_component: exporter
+          annotations:
+            summary: "Harbor's metrics handler is returning 5xx"
+            description: "A Harbor metrics endpoint is erroring while still being reachable, so the series it serves are stale or partial rather than absent. The exporter reads Harbor's API and database — check HarborComponentDown for the database."
+{{- end }}

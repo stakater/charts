@@ -1,0 +1,46 @@
+# Metrics this chart references that are NOT in tests/fixtures/ — each with a citation.
+#
+# A metric belongs here only when it is absent from the capture *by nature*: it comes from
+# another exporter, or Harbor registers it lazily and nothing exercised it. A metric that is
+# absent because it does not exist on v2.16.0 does NOT belong here — that story gets
+# deferred or rebuilt. See docs/roadmap.md, "Metric reality".
+#
+# Format: one metric name per line. Every entry must carry a comment above it saying where
+# it comes from and how it was verified.
+
+# --- Prometheus's own ---
+# The staleness/deadman signal (roadmap story 2.2). Prometheus synthesises `up` for every
+# scrape target; it can never appear in a raw /metrics read of the target itself.
+# https://prometheus.io/docs/concepts/jobs_instances/#automatically-generated-labels-and-time-series
+up
+
+# --- kube-state-metrics (roadmap story 2.3, shipped DISABLED by default) ---
+# Replica counts for the Harbor Deployments. KSM is a separate exporter and is not
+# installed on every cluster, which is why story 2.3's alert defaults to enabled: false.
+# https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/deployment-metrics.md
+kube_deployment_status_replicas_available
+kube_deployment_spec_replicas
+
+# --- cAdvisor (roadmap story 2.3) ---
+# Container memory and CPU throttling for the Harbor pods. cAdvisor is part of the
+# kubelet and is present on every OpenShift cluster, unlike kube-state-metrics — which
+# is why story 2.3 is built on it rather than on KSM.
+# https://kubernetes.io/docs/reference/instrumentation/node-metrics/
+container_memory_working_set_bytes
+container_cpu_cfs_throttled_seconds_total
+
+# --- kube-state-metrics, for the memory-against-limit ratio (story 2.3) ---
+# The configured memory limit, needed as the denominator. Same KSM dependency as the
+# optional redundancy alert, so HarborRegistryMemoryHigh is also off by default.
+# https://github.com/kubernetes/kube-state-metrics/blob/main/docs/metrics/workload/pod-metrics.md
+kube_pod_container_resource_limits
+
+# --- Prometheus blackbox exporter (roadmap story 6.1) ---
+# The outside-in probe: these come from a blackbox exporter scraped through a Probe CR,
+# never from Harbor. Story 6.1 ships disabled by default because the target is the
+# public externalURL, which this chart cannot know.
+# https://github.com/prometheus/blackbox_exporter#metrics
+probe_success
+probe_ssl_earliest_cert_expiry
+probe_duration_seconds
+probe_http_status_code

@@ -1,0 +1,383 @@
+# Default values for harbor-observability.
+#
+# Every alert and panel this chart ships is pinned to the metric names, label
+# names AND label values of the Harbor release in Chart.yaml's appVersion, as
+# captured in tests/fixtures/. See docs/roadmap.md for the story behind each,
+# and tests/README.md for what stops it going stale.
+
+global:
+  # Namespace the monitoring objects are created in. Defaults to the release
+  # namespace, which must be the namespace Harbor runs in, so that
+  # user-workload monitoring can resolve the scrape targets.
+  namespace:
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Identity of the Harbor installation being watched.
+harbor:
+  # app.kubernetes.io/name on Harbor's pods — the CHART name, not the release.
+  name: harbor
+  # app.kubernetes.io/instance — the Harbor release name.
+  release: harbor
+  # Expected replicas per part, for the redundancy rule. The hardened chart
+  # defaults to 2 of each part — and ONE exporter, which is why story 2.2
+  # (metrics absent) matters as much as it does.
+  replicas: 2
+
+# Grafana dashboard (grafana-operator GrafanaDashboard CR).
+grafana:
+  # Namespace to create the GrafanaDashboard in. Defaults to the release
+  # namespace. Set this to the Grafana instance's namespace when the
+  # grafana-operator does not honour allowCrossNamespaceImport.
+  namespace: ""
+  folder: "Harbor Observability"
+  # Let a Grafana instance in another namespace import this dashboard.
+  allowCrossNamespaceImport: true
+  # Selects the target Grafana instance.
+  #
+  # ⚠️ LEFT EMPTY ON PURPOSE. instanceSelector.matchLabels is an AND, and it is a
+  # MAP — so a non-empty default here would DEEP-MERGE with a per-cluster
+  # override instead of being replaced: a cluster asking for
+  # {dashboards: harbor} would get {app: grafana, dashboards: harbor}, which
+  # matches NO Grafana, the dashboard is never imported, and nothing reports an
+  # error because no Grafana ever saw the CR.
+  #
+  # Empty here, with the SAAP default (app: grafana) applied in the template
+  # instead. tests/validate.sh layer 9 asserts both halves: an override comes
+  # back exactly, and unset still resolves to the default. It caught this very
+  # bug when the default lived here.
+  instanceSelector: {}
+  datasources:
+    - inputName: "DS_PROMETHEUS"
+      datasourceName: "Prometheus"
+  dashboard:
+    enabled: true
+
+prometheus:
+  monitors:
+    # ⚠️ READ docs/roadmap.md story 0.1 BEFORE TURNING THESE ON.
+    #
+    # Three things must ALL be true before a single alert in this chart can
+    # fire, and at stock defaults only the first is:
+    #   1. Harbor serves the metrics ports   (hardened chart: metrics.enabled: true  ✅)
+    #   2. EXACTLY ONE ServiceMonitor exists (hardened chart: metrics.serviceMonitor.enabled: FALSE ❌
+    #                                         and these: FALSE ❌ — so nothing is scraped)
+    #   3. NetworkPolicy admits Prometheus to port 8001
+    #                                        (hardened chart: networkPolicy.metricsFrom: [] ❌ — nobody)
+    #
+    # Turn on EXACTLY ONE of the two charts' monitors. Both on means every rate
+    # in every rule and panel is doubled, with no error reported anywhere.
+    # With the Stakater hardened Harbor chart: leave these off, set its
+    # metrics.serviceMonitor.enabled=true, and set its networkPolicy.metricsFrom.
+    # Against an upstream goharbor/harbor-helm install: turn these on.
+    serviceMonitor:
+      enabled: false
+      interval: 30s
+      scrapeTimeout: 10s
+      # The parts to scrape. Each serves plain /metrics on its own port 8001.
+      # NOT the ?comp=<part> form Harbor's documentation describes — that form
+      # is not what this chart's Harbor produces, and a monitor written against
+      # it scrapes nothing.
+      parts:
+        - exporter
+        - core
+        - jobservice
+        - registry
+
+    # Story 6.1 — the outside-in probe. Everything else in this chart is
+    # measured INSIDE the cluster and behind the Route, so a broken Route, an
+    # expired certificate, DNS, or an externalURL that does not match reality
+    # breaks every customer pull while harbor_up reads all 1s and nothing fires.
+    #
+    # Off by default because the chart cannot know your public URL. Set
+    # `target` and turn it on. Needs a blackbox exporter reachable by the
+    # Prometheus operator (see prometheus-blackbox-exporter-observability).
+    probe:
+      enabled: false
+      # The PUBLIC address clients pull from, e.g. https://registry.example.com/v2/
+      # Must be the same host as the Harbor chart's externalURL.
+      target: ""
+      # The blackbox exporter's service, <name>.<namespace>:<port>.
+      proberUrl: "prometheus-blackbox-exporter:9115"
+      # A module the blackbox exporter defines.
+      #
+      # ⚠️ NOT http_2xx. An unauthenticated GET /v2/ answers 401 with a
+      # Www-Authenticate challenge — that is the protocol working, not a
+      # failure — so http_2xx reports probe_success 0 against a perfectly
+      # healthy registry and HarborUnreachable pages immediately. The module
+      # named here must accept 401; the README has the exporter config. There
+      # is no safe default, so this is deliberately a name you must create.
+      module: harbor_v2
+      interval: 60s
+      scrapeTimeout: 15s
+
+  rules:
+    # Extra labels added to every PrometheusRule (for Alertmanager routing, or
+    # to match your Prometheus ruleSelector).
+    labels: {}
+
+    # Minimum request/job rate a ratio alert needs before it may fire. Without
+    # this a registry serving two requests at 03:00, one of which 500s, is at
+    # 50% and pages. Every ratio alert in this chart is gated on it, and
+    # tests/validate.sh fails any that is not.
+    minRatePerSecond: 0.05
+
+    harbor:
+      # --- Area 1: can customers pull and push? ---
+
+      # Story 1.1 — the customer-facing SLI. Measured on the CORE's v2_*
+      # operations, not the registry's handlers: the core proxies the whole
+      # /v2/ API and answers 404s the registry never sees, so a registry-only
+      # SLI is one hop short.
+      pullErrorRate:
+        enabled: true
+        for: 5m
+        severity: critical
+        # Share of core v2_* responses in 5xx that trips the alert.
+        threshold: 0.05
+
+      # Story 1.1 — localisation, not the page. Warning on purpose: the page
+      # is pullErrorRate; this says which hop.
+      registryErrorRate:
+        enabled: true
+        for: 5m
+        severity: warning
+        threshold: 0.05
+
+      # Story 1.2 — p99 manifest read latency. The threshold sits ON a
+      # histogram bucket boundary (0.005…1, 2.5, 5, 10, 25, 60): off a
+      # boundary the value is linear interpolation that moves with traffic mix
+      # rather than with latency.
+      registrySlowManifests:
+        enabled: true
+        for: 15m
+        severity: warning
+        thresholdSeconds: 2.5
+      # Blob-read latency is deliberately NOT alerted: it is a function of blob
+      # size and client bandwidth, so it would page on a customer pulling 4 GB
+      # over a slow link. It is on the dashboard.
+
+      # Story 1.3 — the token path. Latency, not error rate: the 5xx on core
+      # v2_* operations is already story 1.1's page, and shipping the same
+      # series twice at two severities is noise, not defence in depth.
+      #
+      # harbor_core_http_request_duration_seconds is a SUMMARY: no buckets, so
+      # histogram_quantile does not apply and quantiles cannot be averaged
+      # across pods. `max by (operation)` scoped to v2_* is the only honest
+      # aggregation — unscoped, the max is whatever the slowest admin call is,
+      # and internal probes (GetPing, 277 samples in the capture) dominate.
+      coreSlow:
+        enabled: true
+        for: 15m
+        severity: warning
+        # Seconds. harbor_core_http_request_duration_seconds' captured quantile
+        # labels are 0.5, 0.9 and 0.99 (label-values.captured.txt); the rule
+        # reads 0.9. (An earlier comment here listed go_gc_duration_seconds'
+        # quantiles by mistake — wrong ground truth written down as the reason.)
+        thresholdSeconds: 1
+
+      # Story 1.4 — pushes. The factory publishes here; a registry that serves
+      # pulls while rejecting pushes breaks the supply line that fills it.
+      pushErrorRate:
+        enabled: true
+        for: 10m
+        severity: warning
+        threshold: 0.05
+
+      # --- Area 2: is Harbor itself up? ---
+
+      # Story 2.1 — severity splits by component. A flat critical across all
+      # eight pages at 3am for a Trivy restart; our own capture is the
+      # counter-example (harbor_up{component="trivy"} 0 on an instance serving
+      # pulls fine, with 17 successful scans).
+      componentDown:
+        enabled: true
+        # Components whose loss IS "pulls are failing".
+        criticalComponents: "core|registry|registryctl|database|redis"
+        criticalFor: 5m
+        criticalSeverity: critical
+        # Components whose loss is not customer-visible as a failed pull.
+        warningComponents: "portal|jobservice|trivy"
+        warningFor: 15m
+        warningSeverity: warning
+      # harbor_health is deliberately NOT alerted: it is a composite that reads
+      # 0 when ANY component is unwell, including one a customer disabled on
+      # purpose (trivy.enabled: false). Dashboard only.
+
+      # Story 2.1 — THE alert that survives a total outage of a pull-path part.
+      # Found by the e2e: scaling the core to zero produced no critical alert at
+      # all, because Harbor's exporter reports component health by polling the
+      # core, so harbor_up lost ALL EIGHT series and HarborComponentDown had
+      # nothing to match. Built on the scrape target instead, so it depends on
+      # neither the exporter nor kube-state-metrics.
+      partUnreachable:
+        enabled: true
+        # The parts whose total loss means customers cannot pull. These are
+        # scrape-job suffixes, so they must be parts this chart (or the Harbor
+        # chart) actually scrapes — see prometheus.monitors.serviceMonitor.parts.
+        parts:
+          - core
+          - registry
+        for: 5m
+        severity: critical
+
+      # Story 2.2 — the deadman. Every other alert is built on series that
+      # VANISH when the exporter or a scrape breaks, and empty graphs look
+      # exactly like a quiet night. The chart runs two of everything else and
+      # one exporter.
+      metricsAbsent:
+        enabled: true
+        for: 10m
+        severity: warning
+      scrapeTargetDown:
+        enabled: true
+        for: 10m
+        severity: warning
+      # The exporter queries Harbor's API and its database, so it can serve
+      # 5xx while its own target still reports up — a better signal than
+      # absent() alone.
+      exporterErroring:
+        enabled: true
+        for: 15m
+        severity: warning
+        window: 15m
+
+      # Story 2.3 — restarts, from process_start_time_seconds, which is
+      # captured on all four Harbor endpoints and needs NO extra exporter.
+      podRestarting:
+        enabled: true
+        window: 1h
+        threshold: 2
+        severity: warning
+        for: 5m
+
+      # Story 2.3 — memory against limit. OFF by default: the limit comes from
+      # kube-state-metrics, which is not on every cluster. With
+      # disableRedirect: true every pulled byte passes through the registry
+      # pod, so an OOMKill of the registry IS a pull outage.
+      registryMemoryHigh:
+        enabled: false
+        for: 15m
+        severity: warning
+        threshold: 0.85
+
+      # Story 2.3 — replica redundancy. OFF by default, same KSM reason. A
+      # customer running one replica of each part must leave this off.
+      degradedRedundancy:
+        enabled: false
+        for: 15m
+        severity: warning
+
+      # --- Area 3: is the work behind the registry getting done? ---
+
+      # Story 3.1 — queue staleness, for the REACTIVE job types only. All 18
+      # type values are captured, but 17 of 18 were idle, so there is no
+      # evidence from which to set 18 thresholds. SCHEDULER is permanently
+      # periodic; GARBAGE_COLLECTION and RETENTION legitimately sit queued for
+      # hours; DEMO is a test fixture.
+      jobQueueStalled:
+        enabled: true
+        types: "IMAGE_SCAN|WEBHOOK|REPLICATION|EVENT_REPLICATION|IMAGE_REPLICATE"
+        thresholdSeconds: 3600
+        for: 30m
+        severity: warning
+
+      # Story 3.2 — a RATIO, not a count: a registry doing ten thousand jobs an
+      # hour always has some failures, and a count-based rule on that is a
+      # pager people learn to ignore.
+      jobFailureRate:
+        enabled: true
+        for: 30m
+        severity: warning
+        threshold: 0.10
+
+      # Story 3.2 — the rule that actually catches the story's own example.
+      # {status="fail"} does not exist until the first failure creates it, and
+      # rate() reports nothing from one sample, so a DAILY replication failing
+      # EVERY run never trips the ratio. "No success in N" does.
+      # ⚠️ OFF, and inert until you list the job types. Review proved this rule
+      # both missed its own case and fired on healthy installs: over an ABSENT
+      # series `sum(increase(...)) == 0` yields an empty vector, so a
+      # replication that never succeeded once was invisible; and once that is
+      # fixed with `or vector(0)`, every configured-but-idle type pages — a
+      # registry with no pushes over a weekend, or a weekly replication.
+      #
+      # No metric says which job types an install is SUPPOSED to run, so only
+      # you know. List the ones you expect to run more often than `window`;
+      # an empty list keeps the rule from rendering at all.
+      jobNoSuccess:
+        enabled: false
+        types: ""
+        window: 24h
+        for: 1h
+        severity: warning
+
+      # --- Area 4: will it keep working? ---
+
+      # Story 4.1 — latency only. registry_storage_action_seconds has no error
+      # or status label, so storage FAILURES are not measurable here; they
+      # surface as registry 5xx in story 1.1. Note the histogram tops out at
+      # le="10", so p99 can never report worse than 10s however bad ODF gets.
+      storageSlow:
+        enabled: true
+        action: GetContent
+        thresholdSeconds: 5
+        for: 15m
+        severity: warning
+
+      # Story 4.2 — quota. harbor_project_quota_byte is -1 for "no quota"; the
+      # exclusion is load-bearing on the >= rule (268000000 >= -1 is true) and
+      # a no-op on the ratio rule (a -1 quota gives a negative ratio). Both
+      # carry it, so nobody "simplifies" it away from the one that needs it.
+      projectQuotaNearlyFull:
+        enabled: true
+        threshold: 0.85
+        for: 1h
+        severity: warning
+      projectQuotaExceeded:
+        enabled: true
+        for: 15m
+        severity: warning
+
+      # --- Area 5: is the "hardened" claim still true? ---
+
+      # Story 5.1 — the PRIMARY scan alert: artifacts grew and scan jobs did
+      # not. The dangerous failure is scans no longer being ENQUEUED (scan-on-
+      # push off, a broken webhook, a policy change), which leaves queue
+      # latency 0, queue size 0 and a flat task counter — identical to a quiet
+      # registry. Queue-latency alerting cannot see it.
+      scansNotRunning:
+        enabled: true
+        window: 6h
+        for: 1h
+        severity: warning
+      scanFailureRate:
+        enabled: true
+        for: 1h
+        severity: warning
+        threshold: 0.10
+
+      # Story 5.3 — one rule on a captured metric. A product registry should
+      # not accept anonymous sign-ups, and the change is a single admin toggle
+      # nobody watches.
+      selfRegistrationEnabled:
+        enabled: true
+        for: 15m
+        severity: warning
+
+      # --- Area 6: does it work from where the customer stands? ---
+
+      # Story 6.1 — requires prometheus.monitors.probe.enabled and a target.
+      # These are the only alerts that can catch a broken Route or an expired
+      # certificate, which break every customer pull while every in-cluster
+      # signal stays green.
+      unreachable:
+        enabled: true
+        for: 5m
+        severity: critical
+      certExpiringSoon:
+        enabled: true
+        thresholdDays: 21
+        for: 1h
+        severity: warning
