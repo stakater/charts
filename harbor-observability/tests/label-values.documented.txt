@@ -1,0 +1,58 @@
+# Label VALUES this chart selects on that the fixtures do not witness — each with a
+# citation. Format: <metric> <label>=<value>
+#
+# A value belongs here only when it is absent from the capture *by nature*: the code path
+# that emits it did not run. A value that is absent because Harbor never emits it does NOT
+# belong here — fix the rule.
+#
+# Every entry needs a comment above it naming the source and how it was verified.
+# Regenerate the *captured* triples with ./tests/generate-allowlist.sh; this file is
+# hand-maintained and is the only place a citation may stand in for evidence.
+
+# --- Job outcomes (roadmap stories 3.2 and 5.1) ---
+# Only status="success" occurs in the fixtures: every job that ran during the capture
+# succeeded, and a failure could not be forced on kind (scaling the Trivy adapter to zero
+# made Harbor refuse the scan at the API rather than enqueue a job that fails).
+#
+# Read from source instead of guessed. goharbor/harbor at tag v2.16.0,
+# src/jobservice/runner/redis.go:
+#   line 128:  metric.JobserviceTotalTask.WithLabelValues(j.Name, "fail").Inc()
+#   line 147:  metric.JobserviceTotalTask.WithLabelValues(j.Name, "stop").Inc()
+#   line 154:  metric.JobserviceTotalTask.WithLabelValues(j.Name, "success").Inc()
+#
+# NOTE for the next person: Harbor ALSO has a job-status enum in
+# src/jobservice/job/status.go with SuccessStatus="Success", ErrorStatus="Error",
+# StoppedStatus="Stopped" — capitalised, and "Error" not "fail". That enum is NOT what
+# this metric emits. Selecting status="Error" or status="failed" matches nothing forever.
+harbor_jobservice_task_total status=fail
+harbor_jobservice_task_total status=stop
+harbor_jobservice_task_process_time_seconds status=fail
+harbor_jobservice_task_process_time_seconds status=stop
+
+# --- Server errors (roadmap stories 1.1 and 1.3) ---
+# The `code` label is captured on both metrics; these particular VALUES are not, because
+# nothing 5xx'd on the registry during the capture. The core did return a real 500
+# (operation="CreateRegistry"), so 500 is captured there — these entries cover the
+# registry side and the wider 5xx space both alerts select with code=~"5..".
+#
+# Source: the label is Distribution's own, from prometheus.InstrumentHandler over the
+# registry's HTTP handlers; any 5xx the handler returns appears here. Verified present as
+# a label (with values 200/201/202/401) in fixtures/registry-metrics.txt.
+registry_http_requests_total code=500
+registry_http_requests_total code=502
+registry_http_requests_total code=503
+
+# --- Job types not exercised (roadmap story 3.1) ---
+# All 18 type values ARE captured on harbor_task_queue_size / harbor_task_queue_latency.
+# But harbor_jobservice_task_total only carries the types that actually RAN
+# (GARBAGE_COLLECTION, IMAGE_SCAN). The reactive types story 3.1 alerts on need their
+# outcome series too, and those series are created on first use.
+#
+# Source: the type is the job name Harbor enqueues, and the same vocabulary as
+# harbor_task_queue_size{type}, which the fixtures witness in full. Cross-checked: every
+# value below appears in fixtures/exporter-metrics.txt on harbor_task_queue_size.
+harbor_jobservice_task_total type=REPLICATION
+harbor_jobservice_task_total type=EVENT_REPLICATION
+harbor_jobservice_task_total type=IMAGE_REPLICATE
+harbor_jobservice_task_total type=WEBHOOK
+harbor_jobservice_task_total type=RETENTION
